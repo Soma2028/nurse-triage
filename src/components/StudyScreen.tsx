@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { knownCount } from '../logic/quiz'
 import { useStore } from '../store/context'
+import { useSlideSets } from '../store/slides'
 import type { Card } from '../types'
 import { CardSheet, type CardDraft } from './CardSheet'
 import { DeckPage } from './DeckPage'
@@ -10,13 +11,16 @@ import { PageStack } from './PageStack'
 import { QuizPage } from './QuizPage'
 import { ScreenLayout } from './ScreenLayout'
 import { Segmented } from './Segmented'
+import { SlideImportSheet } from './SlideImportSheet'
+import { SlideList } from './SlideList'
+import { SlideViewer } from './SlideViewer'
 import { Meter } from './TaskRow'
 import { usePageNav } from './pageNav'
 
 type Tab = 'cards' | 'slides'
 
-/** 中のページ。'top' が一覧、`deck:ID` が科目のページ、`quiz:ID` がテスト */
-type Page = 'top' | `deck:${string}` | `quiz:${string}`
+/** 中のページ。'top' が一覧、`deck:ID` が科目のページ、`quiz:ID` がテスト、`slides:ID` がスライドのビューア */
+type Page = 'top' | `deck:${string}` | `quiz:${string}` | `slides:${string}`
 
 /**
  * 暗記のタブ。一問一答（科目ごとの問題とテスト）と、スライドの赤シート。
@@ -28,9 +32,12 @@ export function StudyScreen() {
   const [tab, setTab] = useState<Tab>('cards')
   const { page, dir, go, back, backTo, isTop } = usePageNav<Page>('top')
   const [draft, setDraft] = useState<CardDraft | null>(null)
+  const slideSets = useSlideSets()
+  const [importing, setImporting] = useState(false)
 
   const [kind, id] = page === 'top' ? ['top', ''] : (page.split(/:(.*)/s) as [string, string])
   const deck = decks.find((d) => d.id === id)
+  const slideSet = kind === 'slides' ? slideSets?.find((s) => s.id === id) : undefined
 
   const saveCard = (to: { deckId: string } | { name: string }, card: Card) => {
     let deckId: string
@@ -66,6 +73,8 @@ export function StudyScreen() {
         }}
       />
     )
+  } else if (kind === 'slides' && slideSet) {
+    content = <SlideViewer key={slideSet.id} set={slideSet} onBack={back} />
   } else if (kind === 'quiz' && deck) {
     content = (
       <QuizPage
@@ -91,8 +100,10 @@ export function StudyScreen() {
             ]}
           />
         }
-        onAdd={tab === 'cards' ? () => setDraft({ deckId: decks[0]?.id }) : undefined}
-        addLabel="問題を追加する"
+        onAdd={
+          tab === 'cards' ? () => setDraft({ deckId: decks[0]?.id }) : () => setImporting(true)
+        }
+        addLabel={tab === 'cards' ? '問題を追加する' : 'スライドを読み込む'}
       >
         {tab === 'cards' ? (
           decks.length === 0 ? (
@@ -124,8 +135,10 @@ export function StudyScreen() {
               })}
             </Group>
           )
-        ) : (
+        ) : slideSets === null ? null : slideSets.length === 0 ? (
           <Empty mood="normal" lines={['スライドはまだないよ。', '右下の＋から読み込んでね。']} />
+        ) : (
+          <SlideList sets={slideSets} onOpen={(sid) => go(`slides:${sid}`)} />
         )}
       </ScreenLayout>
     )
@@ -142,6 +155,14 @@ export function StudyScreen() {
       >
         {content}
       </PageStack>
+      <SlideImportSheet
+        open={importing}
+        onClose={() => setImporting(false)}
+        onDone={(sid) => {
+          setImporting(false)
+          go(`slides:${sid}`)
+        }}
+      />
       <CardSheet
         draft={draft}
         decks={decks}

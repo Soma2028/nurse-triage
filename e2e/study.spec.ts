@@ -49,3 +49,87 @@ test('一問一答：科目と問題を作って、テストすると「おぼ�
   await page.getByRole('button', { name: '暗記', exact: true }).last().tap()
   await expect(page.getByRole('button', { name: /呼吸.*2\/2/ })).toBeVisible()
 })
+
+/** 文字の入ったスライドの画像（PNG）を、ブラウザの canvas で作る */
+async function slidePng(page: import('@playwright/test').Page, text: string) {
+  const b64 = await page.evaluate((t) => {
+    const c = document.createElement('canvas')
+    c.width = 1280
+    c.height = 720
+    const ctx = c.getContext('2d')!
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(0, 0, 1280, 720)
+    ctx.fillStyle = '#000'
+    ctx.font = '64px sans-serif'
+    ctx.fillText(t, 100, 360)
+    return c.toDataURL('image/png').split(',')[1]
+  }, text)
+  return Buffer.from(b64, 'base64')
+}
+
+test('スライド：写真を読み込み、なぞって帯を描き、押すと見える・1つ戻す', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: '暗記', exact: true }).last().tap()
+  await page.getByRole('radio', { name: 'スライド' }).tap()
+  await expect(page.getByText('スライドはまだないよ。')).toBeVisible()
+
+  // 写真を2枚読み込む
+  await page.getByRole('button', { name: 'スライドを読み込む' }).tap()
+  const files = [
+    { name: '1.png', mimeType: 'image/png', buffer: await slidePng(page, '肺胞でガス交換') },
+    { name: '2.png', mimeType: 'image/png', buffer: await slidePng(page, '横隔膜が下がる') },
+  ]
+  await page.locator('input[type=file][accept="image/*"]').setInputFiles(files)
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('写真 2枚を読み込むよ。')).toBeVisible()
+  await dialog.getByLabel('スライドの名前').fill('呼吸器 第3回')
+  await dialog.getByRole('button', { name: '読み込む' }).tap()
+
+  // ビューアが開く
+  await expect(page.getByRole('heading', { level: 1, name: '呼吸器 第3回' })).toBeVisible()
+  await expect(page.getByText('1 / 2')).toBeVisible()
+  await expect(page.getByRole('img', { name: '1ページ目' })).toBeVisible()
+
+  // 隠すモードで、横になぞって帯を描く
+  await page.getByRole('radio', { name: '隠すところを決める' }).tap()
+  const box = (await page.getByTestId('slide-page').boundingBox())!
+  const y = box.y + box.height * 0.5
+  await page.mouse.move(box.x + box.width * 0.1, y)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width * 0.3, y, { steps: 5 })
+  await page.mouse.move(box.x + box.width * 0.6, y, { steps: 5 })
+  await page.mouse.up()
+  await expect(page.getByTestId('slide-mask')).toHaveCount(1)
+
+  // 1つ戻すと消え、もう一度描く
+  await page.getByRole('button', { name: '1つ戻す' }).tap()
+  await expect(page.getByTestId('slide-mask')).toHaveCount(0)
+  await page.mouse.move(box.x + box.width * 0.1, y)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width * 0.6, y, { steps: 8 })
+  await page.mouse.up()
+  await expect(page.getByTestId('slide-mask')).toHaveCount(1)
+
+  // 覚えるモード：帯を押すと見え、もう一度押すと隠れる
+  await page.getByRole('radio', { name: '覚える' }).tap()
+  const mask = page.getByTestId('slide-mask')
+  await expect(mask).not.toHaveAttribute('data-open')
+  await page.mouse.click(box.x + box.width * 0.35, y)
+  await expect(mask).toHaveAttribute('data-open', 'true')
+  await page.mouse.click(box.x + box.width * 0.35, y)
+  await expect(mask).not.toHaveAttribute('data-open')
+  await page.getByRole('button', { name: '全部見せる' }).tap()
+  await expect(mask).toHaveAttribute('data-open', 'true')
+
+  // 次のページへ
+  await page.getByRole('button', { name: '次のページ' }).tap()
+  await expect(page.getByText('2 / 2')).toBeVisible()
+
+  // 一覧に戻ると、帯は残っている。開き直しても残る
+  await page.getByRole('button', { name: 'スライドの一覧にもどる' }).tap()
+  await expect(page.getByText('2ページ・帯 1本')).toBeVisible()
+  await page.reload()
+  await page.getByRole('button', { name: '暗記', exact: true }).last().tap()
+  await page.getByRole('radio', { name: 'スライド' }).tap()
+  await expect(page.getByText('2ページ・帯 1本')).toBeVisible()
+})

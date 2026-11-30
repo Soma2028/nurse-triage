@@ -103,3 +103,28 @@ export interface Deck {
   name: string
   cards: Card[]
 }
+
+/** スライドの上の、隠す帯（ページに対する 0〜1 の割合。画面の大きさや拡大に関係なく同じ場所） */
+export interface Mask {
+  id: string
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+/** スライドの1枚。画像は IndexedDB に、このページの id で置く */
+export interface SlidePage {
+  id: string
+  width: number
+  height: number
+  masks: Mask[]
+}
+
+/** 読み込んだスライドの束（端末の IndexedDB だけに置く） */
+export interface SlideSet {
+  id: string
+  name: string
+  createdAt: number
+  pages: SlidePage[]
+}

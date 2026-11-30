@@ -30,6 +30,9 @@
   --color-tag-yellow: #e3a600;
   --color-tag-green: #178a4a;
 
+  /* 暗記のスライドを隠す帯（赤シート）。赤はタッグだけの決まりの、ただ1つの例外（暗記の画面だけで使う） */
+  --color-sheet: #e2463b;
+
   --font-sans:
     -apple-system, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', system-ui,
     sans-serif;
