@@ -7,7 +7,7 @@ import { loadClerkKey } from './social/config.ts'
 import { inviteCodeInUrl, takeInviteFromUrl } from './social/invite.ts'
 import { Root } from './Root.tsx'
 import { FirstRunGate } from './FirstRunGate.tsx'
-import { browserOk, installTarget } from './install.ts'
+import { installTarget } from './install.ts'
 import { isFirstRun } from './store/firstRun.ts'
 import { StoreProvider } from './store/StoreProvider.tsx'
 import { registerServiceWorker } from './sync/registerSW.ts'
@@ -29,13 +29,11 @@ if (standalone) takeInviteFromUrl()
 
 // スマホのブラウザで開いたら、アプリの代わりにホーム画面に追加の案内を出す。
 // ホーム画面のアプリは保存が別なので、追加して開くと、はじめの画面から始まる
-const install = browserOk()
-  ? null
-  : installTarget({
-      userAgent: navigator.userAgent,
-      maxTouchPoints: navigator.maxTouchPoints,
-      standalone,
-    })
+const install = installTarget({
+  userAgent: navigator.userAgent,
+  maxTouchPoints: navigator.maxTouchPoints,
+  standalone,
+})
 
 // ログインの機能（Clerk）は、公開キーが取れたときだけ読み込む。
 // 取れなくても、読み込めなくても、課題・カレンダー・通知はいつもどおり使える

@@ -12,17 +12,14 @@ export default defineConfig({
   reporter: 'list',
   use: {
     baseURL: `http://localhost:${PORT}`,
-    // ホーム画面に追加の案内と、はじめの画面（アカウントを作る／ゲスト）は済ませた状態で始める。
-    // はじめの画面は e2e/welcome.spec.ts、案内は e2e/install.spec.ts で確かめる
+    // はじめの画面（アカウントを作る／ゲスト）は済ませた状態で始める。はじめの画面は e2e/welcome.spec.ts で確かめる。
+    // ホーム画面から開いたことにするのは e2e/fixtures.ts（ブラウザで開いたときの案内は e2e/install.spec.ts）
     storageState: {
       cookies: [],
       origins: [
         {
           origin: `http://localhost:${PORT}`,
-          localStorage: [
-            { name: 'nurse-triage-welcomed', value: '1' },
-            { name: 'nurse-triage-browser', value: '1' },
-          ],
+          localStorage: [{ name: 'nurse-triage-welcomed', value: '1' }],
         },
       ],
     },

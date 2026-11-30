@@ -6,9 +6,6 @@
 /** どの案内を出すか。null は出さない */
 export type InstallTarget = 'ios' | 'android' | 'inapp'
 
-/** 「ブラウザのまま使う」を選んだ（このブラウザでは、もう案内を出さない） */
-const BROWSER_OK_KEY = 'nurse-triage-browser'
-
 export interface InstallEnv {
   userAgent: string
   /** iPad は Mac と同じ userAgent なので、指で操作できるかで見分ける */
@@ -36,19 +33,3 @@ export function installTarget({
 
 /** LINE の中のブラウザなら、このアドレスで開き直すと Safari・Chrome で開く */
 export const isLine = (userAgent: string) => /\bLine\//.test(userAgent)
-
-export function browserOk(): boolean {
-  try {
-    return localStorage.getItem(BROWSER_OK_KEY) === '1'
-  } catch {
-    return false
-  }
-}
-
-export function markBrowserOk(): void {
-  try {
-    localStorage.setItem(BROWSER_OK_KEY, '1')
-  } catch {
-    // 覚えられなくても、この起動の間は案内を出さない
-  }
-}

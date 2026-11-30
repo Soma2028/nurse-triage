@@ -37,15 +37,9 @@ const primaryBtn =
 
 /**
  * スマホのブラウザで開いたときに、アプリの代わりに出す「ホーム画面に追加」の案内。
- * ホーム画面から開くと、はじめの画面（WelcomePage）から始まる。onUseHere で、このブラウザのまま使う
+ * ブラウザのままでは使えない。ホーム画面から開くと、はじめの画面（WelcomePage）から始まる
  */
-export function InstallPage({
-  target,
-  onUseHere,
-}: {
-  target: InstallTarget
-  onUseHere: () => void
-}) {
+export function InstallPage({ target }: { target: InstallTarget }) {
   const { title, steps } = STEPS[target]
   const line = target === 'inapp' && isLine(navigator.userAgent)
 
@@ -71,14 +65,6 @@ export function InstallPage({
           )}
 
           <Steps title={title} steps={steps} />
-
-          <button
-            type="button"
-            onClick={onUseHere}
-            className="min-h-11 self-center rounded-full px-4 text-sm font-bold text-primary-ink transition hover:bg-primary-soft"
-          >
-            ブラウザのまま使う
-          </button>
         </div>
       </ScreenLayout>
     </div>

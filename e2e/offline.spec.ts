@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures.js'
 
 /** service worker が動き出して、このページを受け持つまで待つ */
 async function waitForServiceWorker(page: import('@playwright/test').Page) {

@@ -9,9 +9,16 @@ const label = 'px-4 text-xs font-bold tracking-wide text-ink-muted'
 /**
  * 招待リンク（/f/コード）を Safari や LINE で開いたときの専用ページ。
  * iPhone ではリンクからホーム画面のアプリを開けないので、コードをコピーしてアプリで貼り付けてもらう。
- * アプリの画面（課題・タブ）は出さない。onUseHere で、このブラウザのままアプリを開いて申請する
+ * アプリの画面（課題・タブ）は出さない。onUseHere で、このブラウザのままアプリを開いて申請する（PC だけ）
  */
-export function InvitePage({ code, onUseHere }: { code: string; onUseHere: () => void }) {
+export function InvitePage({
+  code,
+  onUseHere,
+}: {
+  code: string
+  /** null なら「このブラウザで申請する」を出さない（スマホのブラウザ） */
+  onUseHere: (() => void) | null
+}) {
   return (
     <div className="h-full">
       <ScreenLayout title="フレンドの招待">
@@ -48,13 +55,15 @@ export function InvitePage({ code, onUseHere }: { code: string; onUseHere: () =>
             ]}
           />
 
-          <button
-            type="button"
-            onClick={onUseHere}
-            className="min-h-11 self-center rounded-full px-4 text-sm font-bold text-primary-ink transition hover:bg-primary-soft"
-          >
-            このブラウザで申請する
-          </button>
+          {onUseHere && (
+            <button
+              type="button"
+              onClick={onUseHere}
+              className="min-h-11 self-center rounded-full px-4 text-sm font-bold text-primary-ink transition hover:bg-primary-soft"
+            >
+              このブラウザで申請する
+            </button>
+          )}
         </div>
       </ScreenLayout>
     </div>

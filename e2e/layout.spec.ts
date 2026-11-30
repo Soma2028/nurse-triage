@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { PC, expect, test } from './fixtures.js'
 
 /** スマホの大きさ：iPhone SE・iPhone 15・いちばん狭い 360px */
 const PHONES = [
@@ -34,7 +35,7 @@ for (const phone of PHONES) {
 }
 
 test('PC の幅では左にメニューが出て、横にスクロールしない', async ({ browser }) => {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+  const page = await browser.newPage(PC)
   await page.goto('/')
   await expect(page.getByRole('button', { name: '課題を追加する' }).first()).toBeVisible()
   for (const tab of TABS) {

@@ -5,14 +5,14 @@ test.use({ storageState: { cookies: [], origins: [] } })
 
 const heading = (page: import('@playwright/test').Page) => page.getByText('ホーム画面に追加してね')
 
-test('スマホのブラウザで開くと、ホーム画面に追加の案内が出る。ブラウザのまま使うこともできる', async ({
+test('スマホのブラウザで開くと、アプリの代わりにホーム画面に追加の案内だけが出る', async ({
   page,
 }) => {
   await page.goto('/')
   await expect(heading(page)).toBeVisible()
   await expect(page.getByText('「共有」から「ホーム画面に追加」を選ぶ')).toBeVisible()
-  // アプリのタブは出さない
-  await expect(page.getByRole('button', { name: 'ゲストではじめる' })).toHaveCount(0)
+  // ブラウザのままでは使えない（はじめの画面・アプリには進めない）
+  await expect(page.getByRole('button')).toHaveCount(0)
 
   // ページ全体が動かない
   const [sh, sw, ih, iw] = await page.evaluate(() => [
@@ -24,12 +24,9 @@ test('スマホのブラウザで開くと、ホーム画面に追加の案内�
   expect(sh).toBe(ih)
   expect(sw).toBe(iw)
 
-  // ブラウザのまま使う → はじめの画面。次に開いたときは、もう案内を出さない
-  await page.getByRole('button', { name: 'ブラウザのまま使う' }).tap()
-  await expect(page.getByRole('button', { name: 'ゲストではじめる' })).toBeVisible()
+  // 開き直しても同じ
   await page.reload()
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-  await expect(heading(page)).toHaveCount(0)
+  await expect(heading(page)).toBeVisible()
 })
 
 test('ホーム画面から開いたときは、案内を出さずにはじめの画面', async ({ page }) => {
