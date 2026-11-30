@@ -147,6 +147,23 @@ test('スライド：写真を読み込み、なぞって帯を描き、押す�
   await page.getByRole('button', { name: '全部見せる' }).tap()
   await expect(mask).toHaveAttribute('data-open', 'true')
 
+  // 大きく見る：見出し・タブを隠し、スライドを画面の幅いっぱいに出す
+  await page.getByRole('button', { name: '全部隠す' }).tap()
+  await page.getByRole('button', { name: '大きく見る', exact: true }).tap()
+  const full = page.getByRole('dialog', { name: /大きく見る/ })
+  await expect(full).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: '呼吸器 第3回' })).toBeHidden()
+  const big = (await page.getByTestId('slide-page').boundingBox())!
+  const vw = page.viewportSize()!.width
+  expect(big.width).toBeGreaterThan(box.width)
+  expect(big.width).toBeGreaterThanOrEqual(vw - 2)
+  // 大きく見ていても、帯を押すと見える
+  await page.mouse.click(big.x + big.width * 0.3, big.y + big.height * 0.5)
+  await expect(mask).toHaveAttribute('data-open', 'true')
+  await page.getByRole('button', { name: '大きく見るのをやめる' }).tap()
+  await expect(full).toBeHidden()
+  await expect(page.getByRole('heading', { level: 1, name: '呼吸器 第3回' })).toBeVisible()
+
   // 次のページへ
   await page.getByRole('button', { name: '次のページ' }).tap()
   await expect(page.getByText('2 / 2')).toBeVisible()

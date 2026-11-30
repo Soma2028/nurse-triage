@@ -1,5 +1,6 @@
-import { ChevronLeft, ChevronRight, Trash2, Undo2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Maximize2, Minimize2, Trash2, Undo2 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
+import { createPortal } from 'react-dom'
 import {
   clampView,
   handleAt,
@@ -68,6 +69,14 @@ export function SlideViewer({ set, onBack }: { set: SlideSet; onBack: () => void
   const [thickness, setThickness] = useState<Thickness | 'auto'>('auto')
   /** 取っ手を動かしている間の帯（離したら保存する） */
   const [resizing, setResizing] = useState<Mask | null>(null)
+  /** 大きく見る：見出し・タブ・道具と左右の余白を隠して、スライドを画面いっぱいに出す */
+  const [full, setFull] = useState(false)
+  useEffect(() => {
+    if (!full) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setFull(false)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [full])
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set())
   const [peek, setPeek] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
@@ -100,7 +109,8 @@ export function SlideViewer({ set, onBack }: { set: SlideSet; onBack: () => void
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [])
+    // 大きく見るに切り替えると枠が作り直されるので、測り直す
+  }, [full])
   const aspect = page ? page.height / page.width : 1
   const pw = Math.max(0, Math.min(box.w, box.h / aspect))
   const ph = pw * aspect
@@ -347,6 +357,183 @@ export function SlideViewer({ set, onBack }: { set: SlideSet; onBack: () => void
   const selectedMask =
     mode === 'hide' ? (resizing ?? page.masks.find((m) => m.id === selected) ?? null) : null
 
+  const stage = (
+    <div
+      ref={stageRef}
+      data-testid="slide-stage"
+      className={`relative min-h-0 flex-1 touch-none overflow-hidden ${full ? '' : 'rounded-2xl'}`}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={(e) => onPointerUp(e)}
+      onPointerCancel={(e) => onPointerUp(e, true)}
+    >
+      <div
+        ref={pageRef}
+        data-testid="slide-page"
+        className="absolute border border-line bg-surface"
+        style={{
+          left: ox,
+          top: oy,
+          width: pw,
+          height: ph,
+          transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
+          transformOrigin: '0 0',
+        }}
+      >
+        {url && (
+          <img src={url} alt={`${index + 1}ページ目`} className="size-full" draggable={false} />
+        )}
+        {page.masks.map((stored) => {
+          const m = resizing && resizing.id === stored.id ? resizing : stored
+          const open = mode === 'learn' && (revealed.has(m.id) || peek === m.id)
+          return (
+            <div
+              key={m.id}
+              data-testid="slide-mask"
+              data-open={open || undefined}
+              className={`absolute rounded-sm ${
+                mode === 'hide'
+                  ? `bg-sheet/70 ${selected === m.id ? 'ring-2 ring-primary ring-offset-1' : ''}`
+                  : open
+                    ? 'border-2 border-sheet'
+                    : 'bg-sheet'
+              }`}
+              style={{
+                left: `${m.x * 100}%`,
+                top: `${m.y * 100}%`,
+                width: `${m.w * 100}%`,
+                height: `${m.h * 100}%`,
+              }}
+            />
+          )
+        })}
+        {/* 選んだ帯の端の取っ手（拡大しても指で押せる大きさのまま） */}
+        {selectedMask &&
+          visibleEdges(selectedMask, {
+            left: 0,
+            top: 0,
+            width: pw * view.scale,
+            height: ph * view.scale,
+          }).map((edge) => {
+            const h = handlePoints(selectedMask)[edge]
+            return (
+              <span
+                key={edge}
+                data-testid={`slide-handle-${edge}`}
+                aria-hidden
+                className="absolute size-4 rounded-full border-2 border-primary bg-surface shadow"
+                style={{
+                  left: `${h.x * 100}%`,
+                  top: `${h.y * 100}%`,
+                  transform: `translate(-50%, -50%) scale(${1 / view.scale})`,
+                }}
+              />
+            )
+          })}
+        {draftMask && (
+          <div
+            className="absolute rounded-sm bg-sheet/50"
+            style={{
+              left: `${draftMask.x * 100}%`,
+              top: `${draftMask.y * 100}%`,
+              width: `${draftMask.w * 100}%`,
+              height: `${draftMask.h * 100}%`,
+            }}
+          />
+        )}
+      </div>
+    </div>
+  )
+
+  const revealButton = (
+    <button
+      type="button"
+      disabled={page.masks.length === 0}
+      onClick={() => setRevealed(allShown ? new Set() : new Set(page.masks.map((m) => m.id)))}
+      className={toolBtn}
+    >
+      {allShown ? '全部隠す' : '全部見せる'}
+    </button>
+  )
+  const editButtons = (
+    <div className="flex items-center gap-2">
+      {selected && (
+        <button
+          type="button"
+          aria-label="選んだ帯を消す"
+          onClick={() => {
+            const id = selected
+            updateMasks(page.id, (masks) => masks.filter((m) => m.id !== id))
+            setSelected(null)
+          }}
+          className={`${toolBtn} w-11 px-0 text-danger`}
+        >
+          <Trash2 aria-hidden className="size-5" />
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={undo}
+        disabled={history.length === 0}
+        aria-label="1つ戻す"
+        className={`${toolBtn} w-11 px-0`}
+      >
+        <Undo2 aria-hidden className="size-5" />
+      </button>
+    </div>
+  )
+  const pager = (
+    <div className="flex items-center justify-center gap-1">
+      <button
+        type="button"
+        aria-label="前のページ"
+        disabled={index === 0}
+        onClick={() => goTo(index - 1)}
+        className={iconBtn}
+      >
+        <ChevronLeft aria-hidden className="size-6" />
+      </button>
+      <span className="min-w-14 text-center text-sm font-bold text-ink tabular-nums">
+        {index + 1} / {set.pages.length}
+      </span>
+      <button
+        type="button"
+        aria-label="次のページ"
+        disabled={index === set.pages.length - 1}
+        onClick={() => goTo(index + 1)}
+        className={iconBtn}
+      >
+        <ChevronRight aria-hidden className="size-6" />
+      </button>
+    </div>
+  )
+
+  if (full) {
+    // 画面いっぱい。ページは横からすべり込む枠（transform がある）の中なので、body に出す
+    return createPortal(
+      <div
+        role="dialog"
+        aria-label={`${set.name}を大きく見る`}
+        className="fixed inset-0 z-40 flex flex-col bg-paper pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[max(8px,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)]"
+      >
+        {stage}
+        <div className="flex min-h-12 items-center justify-between gap-2 px-2 pt-2">
+          {mode === 'learn' ? revealButton : editButtons}
+          {pager}
+          <button
+            type="button"
+            aria-label="大きく見るのをやめる"
+            onClick={() => setFull(false)}
+            className={`${toolBtn} w-11 px-0`}
+          >
+            <Minimize2 aria-hidden className="size-5" />
+          </button>
+        </div>
+      </div>,
+      document.body,
+    )
+  }
+
   return (
     <ScreenLayout
       title={set.name}
@@ -370,106 +557,13 @@ export function SlideViewer({ set, onBack }: { set: SlideSet; onBack: () => void
       }
     >
       <div className="flex min-h-0 flex-1 flex-col gap-2">
-        <div
-          ref={stageRef}
-          data-testid="slide-stage"
-          className="relative min-h-0 flex-1 touch-none overflow-hidden rounded-2xl"
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={(e) => onPointerUp(e)}
-          onPointerCancel={(e) => onPointerUp(e, true)}
-        >
-          <div
-            ref={pageRef}
-            data-testid="slide-page"
-            className="absolute border border-line bg-surface"
-            style={{
-              left: ox,
-              top: oy,
-              width: pw,
-              height: ph,
-              transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
-              transformOrigin: '0 0',
-            }}
-          >
-            {url && (
-              <img src={url} alt={`${index + 1}ページ目`} className="size-full" draggable={false} />
-            )}
-            {page.masks.map((stored) => {
-              const m = resizing && resizing.id === stored.id ? resizing : stored
-              const open = mode === 'learn' && (revealed.has(m.id) || peek === m.id)
-              return (
-                <div
-                  key={m.id}
-                  data-testid="slide-mask"
-                  data-open={open || undefined}
-                  className={`absolute rounded-sm ${
-                    mode === 'hide'
-                      ? `bg-sheet/70 ${selected === m.id ? 'ring-2 ring-primary ring-offset-1' : ''}`
-                      : open
-                        ? 'border-2 border-sheet'
-                        : 'bg-sheet'
-                  }`}
-                  style={{
-                    left: `${m.x * 100}%`,
-                    top: `${m.y * 100}%`,
-                    width: `${m.w * 100}%`,
-                    height: `${m.h * 100}%`,
-                  }}
-                />
-              )
-            })}
-            {/* 選んだ帯の端の取っ手（拡大しても指で押せる大きさのまま） */}
-            {selectedMask &&
-              visibleEdges(selectedMask, {
-                left: 0,
-                top: 0,
-                width: pw * view.scale,
-                height: ph * view.scale,
-              }).map((edge) => {
-                const h = handlePoints(selectedMask)[edge]
-                return (
-                  <span
-                    key={edge}
-                    data-testid={`slide-handle-${edge}`}
-                    aria-hidden
-                    className="absolute size-4 rounded-full border-2 border-primary bg-surface shadow"
-                    style={{
-                      left: `${h.x * 100}%`,
-                      top: `${h.y * 100}%`,
-                      transform: `translate(-50%, -50%) scale(${1 / view.scale})`,
-                    }}
-                  />
-                )
-              })}
-            {draftMask && (
-              <div
-                className="absolute rounded-sm bg-sheet/50"
-                style={{
-                  left: `${draftMask.x * 100}%`,
-                  top: `${draftMask.y * 100}%`,
-                  width: `${draftMask.w * 100}%`,
-                  height: `${draftMask.h * 100}%`,
-                }}
-              />
-            )}
-          </div>
-        </div>
+        {stage}
 
         {/* 道具：覚える＝全部見せる／隠す、隠す＝太さ・1つ戻す・消す */}
         <div className="flex min-h-11 items-center justify-between gap-2">
           {mode === 'learn' ? (
             <>
-              <button
-                type="button"
-                disabled={page.masks.length === 0}
-                onClick={() =>
-                  setRevealed(allShown ? new Set() : new Set(page.masks.map((m) => m.id)))
-                }
-                className={toolBtn}
-              >
-                {allShown ? '全部隠す' : '全部見せる'}
-              </button>
+              {revealButton}
               {view.scale > 1 && (
                 <button type="button" onClick={() => setView(NO_ZOOM)} className={toolBtn}>
                   元の大きさ
@@ -490,56 +584,22 @@ export function SlideViewer({ set, onBack }: { set: SlideSet; onBack: () => void
                   { value: 'thick', label: '太' },
                 ]}
               />
-              <div className="flex items-center gap-2">
-                {selected && (
-                  <button
-                    type="button"
-                    aria-label="選んだ帯を消す"
-                    onClick={() => {
-                      const id = selected
-                      updateMasks(page.id, (masks) => masks.filter((m) => m.id !== id))
-                      setSelected(null)
-                    }}
-                    className={`${toolBtn} w-11 px-0 text-danger`}
-                  >
-                    <Trash2 aria-hidden className="size-5" />
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={undo}
-                  disabled={history.length === 0}
-                  aria-label="1つ戻す"
-                  className={`${toolBtn} w-11 px-0`}
-                >
-                  <Undo2 aria-hidden className="size-5" />
-                </button>
-              </div>
+              {editButtons}
             </>
           )}
         </div>
 
-        <div className="flex items-center justify-center gap-4">
+        <div className="flex items-center justify-between">
+          {/* 左右のつり合いをとるための空き（大きく見るボタンと同じ幅） */}
+          <span className="w-11" aria-hidden />
+          {pager}
           <button
             type="button"
-            aria-label="前のページ"
-            disabled={index === 0}
-            onClick={() => goTo(index - 1)}
-            className={iconBtn}
+            aria-label="大きく見る"
+            onClick={() => setFull(true)}
+            className={`${toolBtn} w-11 px-0`}
           >
-            <ChevronLeft aria-hidden className="size-6" />
-          </button>
-          <span className="min-w-16 text-center text-sm font-bold text-ink tabular-nums">
-            {index + 1} / {set.pages.length}
-          </span>
-          <button
-            type="button"
-            aria-label="次のページ"
-            disabled={index === set.pages.length - 1}
-            onClick={() => goTo(index + 1)}
-            className={iconBtn}
-          >
-            <ChevronRight aria-hidden className="size-6" />
+            <Maximize2 aria-hidden className="size-5" />
           </button>
         </div>
       </div>
