@@ -10,7 +10,7 @@ test('スマホのブラウザで開くと、アプリの代わりにホーム�
 }) => {
   await page.goto('/')
   await expect(heading(page)).toBeVisible()
-  await expect(page.getByText('「共有」から「ホーム画面に追加」を選ぶ')).toBeVisible()
+  await expect(page.getByText('「表示を増やす」を押す')).toBeVisible()
   // ブラウザのままでは使えない（はじめの画面・アプリには進めない）
   await expect(page.getByRole('button')).toHaveCount(0)
 
