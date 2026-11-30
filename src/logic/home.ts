@@ -1,5 +1,5 @@
-import type { Analysed, Plan, Schedule, Settings } from '../types'
-import { dayKey, hasUpcoming, isPracticeToday } from './schedule'
+import type { Analysed, Deck, Plan, Schedule, Settings } from '../types'
+import { addDays, dayKey, hasUpcoming, isPracticeToday } from './schedule'
 
 const URGENT = new Set(['black', 'red'])
 /** つぎにやるに出す色。黄色も赤と同じように出す（緑だけのときは出さない） */
@@ -38,4 +38,41 @@ export function dayNote(settings: Settings, schedule: Schedule, now: number): st
     if (schedule[today] === 'test') return '今日はテスト'
   }
   return null
+}
+
+/** テストの日がこれだけ先までなら、ホームで暗記をすすめる */
+export const STUDY_NUDGE_DAYS = 7
+
+export interface StudyNudge {
+  /** いちばん近いテストの日まで（0 は今日） */
+  days: number
+  /** まだおぼえていない問題の数（一問一答のすべての科目） */
+  unknown: number
+}
+
+/**
+ * ホームのキャラクターの横に出す暗記のお知らせ。カレンダーのテストの日（「試」）が7日以内にあり、
+ * まだおぼえていない問題があるときだけ。どちらかがなければ null
+ */
+export function studyNudge(
+  schedule: Schedule,
+  decks: readonly Deck[],
+  now: number,
+): StudyNudge | null {
+  const unknown = decks.reduce((n, d) => n + d.cards.filter((c) => !c.known).length, 0)
+  if (unknown === 0) return null
+  const today = dayKey(now)
+  for (let d = 0; d <= STUDY_NUDGE_DAYS; d++) {
+    if (schedule[addDays(today, d)] === 'test') return { days: d, unknown }
+  }
+  return null
+}
+
+/** お知らせの文（360px でも切れないよう短く）と、読み上げ用の文 */
+export function studyNudgeText({ days, unknown }: StudyNudge): { text: string; label: string } {
+  const when = days === 0 ? '今日はテスト' : `テストまであと${days}日`
+  return {
+    text: `${when}・まだ${unknown}問`,
+    label: `${when}。まだおぼえていない問題が${unknown}問あるよ。暗記を開く`,
+  }
 }

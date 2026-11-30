@@ -20,7 +20,7 @@ import {
   isPracticeToday,
   todayHours,
 } from './logic/schedule'
-import { dayNote, homeView } from './logic/home'
+import { dayNote, homeView, studyNudge } from './logic/home'
 import { baseTransition, pageSlide } from './motion'
 import { usePendingInvite } from './social/invite'
 import { computeProgress } from './social/progress'
@@ -168,6 +168,8 @@ export default function App() {
                   worked={workedToday(state.today, now)}
                   friends={socialAvailable ? friendsSummary : null}
                   onOpenFriends={openFriends}
+                  study={studyNudge(schedule, state.decks, now)}
+                  onOpenStudy={() => navigate('study')}
                   classes={
                     TIMETABLE_ENABLED ? todayClasses(state.timetable, settings, schedule, now) : []
                   }

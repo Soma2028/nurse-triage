@@ -1,13 +1,13 @@
 import { motion } from 'framer-motion'
 import { useState, type ReactNode, type UIEvent } from 'react'
-import type { HomeView } from '../logic/home'
+import { studyNudgeText, type HomeView, type StudyNudge } from '../logic/home'
 import { enter } from '../motion'
 import type { Analysed, ClassSlot, Plan, Timetable } from '../types'
 import { formatDue, formatHours, formatRemaining } from '../utils/format'
 import { Chara, type Mood } from './Chara'
 import { OverloadWarning } from './OverloadWarning'
 import { ScreenLayout } from './ScreenLayout'
-import { Check, ChevronRight, Users } from 'lucide-react'
+import { BookOpenCheck, Check, ChevronRight, Users } from 'lucide-react'
 import { PROGRESS_STEP, TRIAGE_STYLE } from '../constants'
 import { Group } from './Group'
 import { PageStack } from './PageStack'
@@ -43,6 +43,10 @@ interface Props {
   friends: FriendsSummary | null
   /** せっていのフレンドのページを開く */
   onOpenFriends: () => void
+  /** テストの日が近く、まだおぼえていない問題があるときの暗記のお知らせ（なければ null） */
+  study: StudyNudge | null
+  /** 暗記のタブを開く */
+  onOpenStudy: () => void
   /** 今日の授業（時間割より。実習・休みの日は空） */
   classes: TodayClass[]
   timetable: Timetable
@@ -170,6 +174,26 @@ function FriendsLine({ summary, onOpen }: { summary: FriendsSummary | null; onOp
       className="-ml-2 inline-flex min-h-11 max-w-full items-center gap-1 rounded-full px-2 text-left text-sm text-ink-muted transition hover:bg-surface"
     >
       <Users aria-hidden className="size-4 shrink-0" strokeWidth={2.25} />
+      <span className="truncate">{text}</span>
+      <ChevronRight aria-hidden className="size-4 shrink-0" />
+    </button>
+  )
+}
+
+/**
+ * キャラクターの横の一言で、テストが近いことと、まだおぼえていない問題の数を知らせる（「テストまであと3日・まだ12問 ›」）。
+ * 押すと暗記のタブ。フレンドの様子と同じ形（色なし・短い文）
+ */
+function StudyLine({ nudge, onOpen }: { nudge: StudyNudge; onOpen: () => void }) {
+  const { text, label } = studyNudgeText(nudge)
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={label}
+      className="-ml-2 inline-flex min-h-11 max-w-full items-center gap-1 rounded-full px-2 text-left text-sm text-ink-muted transition hover:bg-surface"
+    >
+      <BookOpenCheck aria-hidden className="size-4 shrink-0" strokeWidth={2.25} />
       <span className="truncate">{text}</span>
       <ChevronRight aria-hidden className="size-4 shrink-0" />
     </button>
@@ -335,6 +359,8 @@ export function HomeScreen({
   worked,
   friends,
   onOpenFriends,
+  study,
+  onOpenStudy,
   classes,
   timetable,
   onSetClass,
@@ -347,7 +373,15 @@ export function HomeScreen({
   // くわしいページを開いている課題（null なら一覧）
   const { page: openId, dir, go: setOpenId, back, isTop } = usePageNav<string | null>(null)
   const { next, urgent } = view
-  const friendsLine = friends ? <FriendsLine summary={friends} onOpen={onOpenFriends} /> : null
+  // キャラクターの横の一言（暗記のお知らせ・フレンドの様子）。縦に並べる
+  const studyLine = study ? <StudyLine nudge={study} onOpen={onOpenStudy} /> : null
+  const friendsLine =
+    studyLine || friends ? (
+      <div className="flex flex-col items-start">
+        {studyLine}
+        {friends && <FriendsLine summary={friends} onOpen={onOpenFriends} />}
+      </div>
+    ) : null
   // 今日の時間割の行から開く、コマを変えるシート
   const [slotTarget, setSlotTarget] = useState<SlotTarget | null>(null)
 

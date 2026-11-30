@@ -213,3 +213,51 @@ test('スライド：PDF を読み込むと、ページごとに1枚ずつにな
   await page.getByRole('button', { name: '次のページ' }).tap()
   await expect(page.getByText('2 / 2')).toBeVisible()
 })
+
+test('テストの日が近く、まだおぼえていない問題があると、ホームから暗記に行ける', async ({
+  page,
+}) => {
+  await page.goto('/')
+  // 3日後にテストの日、まだおぼえていない問題が2問（1問はおぼえた）
+  await page.evaluate(() => {
+    const d = new Date()
+    d.setDate(d.getDate() + 3)
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    localStorage.setItem(
+      'nurse-triage-v1',
+      JSON.stringify({
+        tasks: [
+          {
+            id: 't1',
+            title: '実習記録',
+            type: 'rec',
+            due: Date.now() + 5 * 86400000,
+            estHours: 2,
+            progress: 0,
+            importance: 2,
+          },
+        ],
+        done: [],
+        settings: {},
+        schedule: { [key]: 'test' },
+        decks: [
+          {
+            id: 'd1',
+            name: '呼吸',
+            cards: [
+              { id: 'c1', q: 'Q1', a: 'A1' },
+              { id: 'c2', q: 'Q2', a: 'A2' },
+              { id: 'c3', q: 'Q3', a: 'A3', known: true },
+            ],
+          },
+        ],
+      }),
+    )
+  })
+  await page.reload()
+  const nudge = page.getByRole('button', { name: /テストまであと3日。まだおぼえていない問題が2問/ })
+  await expect(nudge).toBeVisible()
+  await expect(nudge).toHaveText('テストまであと3日・まだ2問')
+  await nudge.tap()
+  await expect(page.getByRole('heading', { level: 1, name: '暗記' })).toBeVisible()
+})
