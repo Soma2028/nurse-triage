@@ -13,6 +13,7 @@ import { Group } from './Group'
 import { PageStack } from './PageStack'
 import { TaskDetailPage } from './TaskDetailPage'
 import { usePageNav } from './pageNav'
+import { Empty } from './Empty'
 import { ProgressBar, TaskRow } from './TaskRow'
 import { todayProgress, type TodayProgress } from '../logic/today'
 import { TodayPlan } from './TodayPlan'
@@ -314,20 +315,6 @@ function NextCarousel({
 }
 
 /** 空いたところに出すキャラクターとひとこと */
-function Empty({ mood, lines }: { mood: 'happy' | 'normal'; lines: [string, string] }) {
-  return (
-    <div className="flex items-center gap-4 rounded-3xl px-2 py-4">
-      <Chara mood={mood} size={64} />
-      <p className="text-sm text-ink-muted">
-        <b className="block text-base text-ink">
-          <Phrase text={lines[0]} />
-        </b>
-        <Phrase text={lines[1]} />
-      </p>
-    </div>
-  )
-}
-
 /** 小見出し。せっていの Group の小見出しと同じく、白い面の中の文字にそろえて 16px 内側に置く */
 const label = 'px-4 text-xs font-bold tracking-wide text-ink-muted'
 

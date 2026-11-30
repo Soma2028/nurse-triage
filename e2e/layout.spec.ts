@@ -7,7 +7,7 @@ const PHONES = [
   { name: '15', width: 393, height: 852 },
   { name: '360', width: 360, height: 740 },
 ]
-const TABS = ['ホーム', '課題', 'カレンダー'] as const
+const TABS = ['ホーム', '課題', 'カレンダー', '暗記'] as const
 
 /** ページ全体が動かない（縦も横もスクロールしない）こと */
 async function expectNoPageScroll(page: Page) {

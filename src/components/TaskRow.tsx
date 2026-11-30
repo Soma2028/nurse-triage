@@ -137,23 +137,35 @@ export function ProgressSlider({
   )
 }
 
-/** 課題の進み具合のバー。色はその課題のタッグの色 */
-export function ProgressBar({ a, label = '進捗' }: { a: Analysed; label?: string }) {
+/** 進み具合のバー（0〜100）。barClass はバーの色（課題はタッグの色、暗記は紺） */
+export function Meter({
+  value,
+  label,
+  barClass = 'bg-primary',
+  className = '',
+}: {
+  value: number
+  label: string
+  barClass?: string
+  className?: string
+}) {
   return (
     <div
-      className="h-2 overflow-hidden rounded-full bg-line"
+      className={`h-2 overflow-hidden rounded-full bg-line ${className}`}
       role="progressbar"
       aria-label={label}
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuenow={a.task.progress}
+      aria-valuenow={Math.round(value)}
     >
-      <div
-        className={`h-full rounded-full ${TRIAGE_STYLE[a.triage].bar}`}
-        style={{ width: `${a.task.progress}%` }}
-      />
+      <div className={`h-full rounded-full ${barClass}`} style={{ width: `${value}%` }} />
     </div>
   )
+}
+
+/** 課題の進み具合のバー。色はその課題のタッグの色 */
+export function ProgressBar({ a, label = '進捗' }: { a: Analysed; label?: string }) {
+  return <Meter value={a.task.progress} label={label} barClass={TRIAGE_STYLE[a.triage].bar} />
 }
 
 /** 課題の1行（白い面の一覧の中に並べる）。押すと、くわしいことと操作のページを開く */

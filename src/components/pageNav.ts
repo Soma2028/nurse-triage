@@ -15,5 +15,10 @@ export function usePageNav<T>(top: T, initial: T = top) {
     setDir(-1)
     setPage(top)
   }, [top])
-  return { page, dir, go, back, isTop: page === top }
+  /** top ではないページへ戻る（テストから科目のページへ、など） */
+  const backTo = useCallback((p: T) => {
+    setDir(-1)
+    setPage(p)
+  }, [])
+  return { page, dir, go, back, backTo, isTop: page === top }
 }

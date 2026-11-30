@@ -6,6 +6,7 @@ import { RotateNotice } from './components/RotateNotice'
 import { ScheduleScreen } from './components/ScheduleScreen'
 import { loadAccountGroups } from './components/accountGroupsLoader'
 import { SettingsScreen } from './components/SettingsScreen'
+import { StudyScreen } from './components/StudyScreen'
 import { SettingsOpener } from './components/settingsOpener'
 import { TaskSheet } from './components/TaskSheet'
 import { TasksScreen } from './components/TasksScreen'
@@ -195,6 +196,7 @@ export default function App() {
                   onRestore={(id) => dispatch({ type: 'restore', id, now: Date.now() })}
                 />
               )}
+              {screen === 'study' && <StudyScreen key={resetKey} />}
               {screen === 'schedule' && (
                 <ScheduleScreen
                   schedule={schedule}

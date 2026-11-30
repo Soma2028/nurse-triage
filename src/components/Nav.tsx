@@ -1,12 +1,21 @@
-import { CalendarDays, House, ListChecks, Plus, Settings2, type LucideIcon } from 'lucide-react'
+import {
+  BookOpenCheck,
+  CalendarDays,
+  House,
+  ListChecks,
+  Plus,
+  Settings2,
+  type LucideIcon,
+} from 'lucide-react'
 import type { ReactNode } from 'react'
 
-export type Screen = 'home' | 'tasks' | 'schedule'
+export type Screen = 'home' | 'tasks' | 'schedule' | 'study'
 
 const NAV_ITEMS: { key: Screen; label: string; icon: LucideIcon }[] = [
   { key: 'home', label: 'ホーム', icon: House },
   { key: 'tasks', label: '課題', icon: ListChecks },
   { key: 'schedule', label: 'カレンダー', icon: CalendarDays },
+  { key: 'study', label: '暗記', icon: BookOpenCheck },
 ]
 
 interface NavProps {
