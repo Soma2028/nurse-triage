@@ -5,7 +5,6 @@ import {
   decide,
   hashData,
   isUntouched,
-  markPristine,
   pushLocal,
   readMeta,
   saveMeta,
@@ -70,12 +69,10 @@ describe('指紋と「まだ何も入れていない」', () => {
     expect(hashData(data(2))).not.toBe(hashData(data(3)))
   })
 
-  it('サンプルのまま・課題が空なら、まだ何も入れていない', () => {
-    const d = data(2)
-    expect(isUntouched(d, hashData(d), hashData(d))).toBe(true)
-    expect(isUntouched(d, hashData(d), 'other')).toBe(false)
-    expect(isUntouched(d, hashData(d), null)).toBe(false)
-    expect(isUntouched(data(0), hashData(data(0)), null)).toBe(true)
+  it('課題も完了した課題もなければ、まだ何も入れていない', () => {
+    expect(isUntouched(data(0))).toBe(true)
+    expect(isUntouched(data(2))).toBe(false)
+    expect(isUntouched({ ...data(0), done: data(1).tasks })).toBe(false)
   })
 })
 
@@ -140,10 +137,8 @@ describe('サーバーとそろえる流れ', () => {
     expect(readMeta()).toEqual({ userId: 'u1', rev: 1, hash: hashData(t.device.data) })
   })
 
-  it('別の端末で入れ直してログイン（サンプルのまま）：保存してある課題が戻る', async () => {
-    const sample = persisted(['サンプル'])
-    markPristine(hashData(sample))
-    const t = setup(sample, { data: persisted(['関連図', '記録']), rev: 7 })
+  it('別の端末で入れ直してログイン（課題なし）：保存してある課題が戻る', async () => {
+    const t = setup(persisted([]), { data: persisted(['関連図', '記録']), rev: 7 })
     await syncOnce(t.io)
     expect(t.device.data.tasks.map((x) => x.title)).toEqual(['関連図', '記録'])
     expect(t.calls).toEqual(['GET'])

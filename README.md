@@ -338,7 +338,7 @@ npx vercel --prod
 src/
   types.ts / constants.ts   型定義・課題の種類プリセット
   logic/                    優先度計算・プラン・実習スケジュール・ホームに出すもの（純粋関数）とテスト
-  store/                    reducer・localStorage・サンプル課題・Context
+  store/                    reducer・localStorage・Context
   components/               4つの画面（Home/Tasks/Schedule/Settings）・メニュー・パネル・部品
   assets/chara/             キャラクターの画像
   utils/format.ts           日付・時間の表示

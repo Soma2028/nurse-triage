@@ -3,7 +3,6 @@ import { DEFAULT_SETTINGS } from '../constants'
 import { emptyTimetable } from '../logic/timetable'
 import type { Task } from '../types'
 import { initState, reducer, type State } from './reducer'
-import { daysFromToday, sampleTasks } from './sample'
 
 const NOW = new Date('2026-11-23T21:00:00+09:00').getTime()
 
@@ -84,10 +83,11 @@ describe('reducer', () => {
   })
 })
 
-describe('initState / sample', () => {
-  it('保存データがなければサンプル課題・初期設定で始める', () => {
+describe('initState', () => {
+  it('保存データがなければ、課題なし・初期設定で始める', () => {
     const s = initState(NOW, null)
-    expect(s.tasks).toHaveLength(7)
+    expect(s.tasks).toEqual([])
+    expect(s.done).toEqual([])
     expect(s.schedule).toEqual({})
     expect(s.settings).toEqual({ practiceMode: false, hoursPractice: 2.5, hoursNormal: 4 })
   })
@@ -100,20 +100,6 @@ describe('initState / sample', () => {
       schedule: {},
     }
     expect(initState(NOW, p)).toEqual({ ...p, timetable: emptyTimetable(), undo: null })
-  })
-
-  it('サンプルの締切は「今日から○日後」の指定時刻', () => {
-    let n = 0
-    const tasks = sampleTasks(NOW, () => `s${n++}`)
-    const rec = tasks[0]
-    expect(rec.title).toBe('実習記録（3日目）')
-    const due = new Date(rec.due)
-    const tomorrow = new Date(NOW)
-    tomorrow.setDate(tomorrow.getDate() + 1)
-    expect(due.getDate()).toBe(tomorrow.getDate())
-    expect([due.getHours(), due.getMinutes()]).toEqual([8, 30])
-    expect(tasks[4].due).toBe(daysFromToday(NOW, 9, 23, 59))
-    expect(new Set(tasks.map((x) => x.id)).size).toBe(7)
   })
 })
 

@@ -148,6 +148,7 @@ export default function App() {
                 date={formatDay(now)}
                 dayNote={dayNote(settings, schedule, now)}
                 analysed={analysed}
+                hasDone={state.done.length > 0}
                 view={view}
                 plan={plan}
                 redCount={counts.red}

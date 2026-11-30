@@ -140,3 +140,11 @@ export function availHours(
   }
   return sum
 }
+
+/** 「今日から○日後の○時○分」（ローカル時刻）の epoch ms */
+export function daysFromToday(now: number, days: number, hour: number, minute: number): number {
+  const d = new Date(now)
+  d.setDate(d.getDate() + days)
+  d.setHours(hour, minute, 0, 0)
+  return d.getTime()
+}

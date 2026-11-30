@@ -28,6 +28,8 @@ interface Props {
   /** 今日使える時間の理由（「今日は実習日」「今日は休み」） */
   dayNote: string | null
   analysed: Analysed[]
+  /** 完了した課題があるか（なければ、まだ1つも入れていない） */
+  hasDone: boolean
   view: HomeView
   plan: Plan
   redCount: number
@@ -337,6 +339,7 @@ export function HomeScreen({
   date,
   dayNote,
   analysed,
+  hasDone,
   view,
   plan,
   redCount,
@@ -392,10 +395,17 @@ export function HomeScreen({
 
               {analysed.length === 0 ? (
                 <>
-                  <Empty
-                    mood="happy"
-                    lines={['課題はぜんぶ片づいたよ。', '新しい課題は右下の＋から追加してね。']}
-                  />
+                  {hasDone ? (
+                    <Empty
+                      mood="happy"
+                      lines={['課題はぜんぶ片づいたよ。', '新しい課題は右下の＋から追加してね。']}
+                    />
+                  ) : (
+                    <Empty
+                      mood="normal"
+                      lines={['まだ課題がないよ。', '右下の＋から追加してね。']}
+                    />
+                  )}
                   {friendsLine && <div className="px-2">{friendsLine}</div>}
                 </>
               ) : next.length > 0 ? (

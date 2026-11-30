@@ -14,8 +14,6 @@ export interface CloudMeta {
 }
 
 const META_KEY = 'nurse-triage-cloud'
-/** 初めて開いてサンプルの課題で始めたときの指紋（まだ何も変えていないかを見るため） */
-const PRISTINE_KEY = 'nurse-triage-pristine'
 
 export function readMeta(): CloudMeta | null {
   try {
@@ -45,22 +43,6 @@ export function forgetMeta(): void {
   }
 }
 
-export function markPristine(hash: string): void {
-  try {
-    localStorage.setItem(PRISTINE_KEY, hash)
-  } catch {
-    // 覚えられなければ、ログインしたときに「どっちを使う？」とたずねるだけ
-  }
-}
-
-function pristineHash(): string | null {
-  try {
-    return localStorage.getItem(PRISTINE_KEY)
-  } catch {
-    return null
-  }
-}
-
 /** 保存する分だけを取り出す（localStorage の nurse-triage-v1 と同じ形） */
 export function dataOf(state: State): Persisted {
   const { tasks, done, settings, schedule, today, timetable } = state
@@ -82,9 +64,9 @@ export function hashData(data: Persisted): string {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36)
 }
 
-/** この端末のデータが、まだ何も入れていない（サンプルのまま・空）か */
-export function isUntouched(data: Persisted, hash: string, pristine = pristineHash()): boolean {
-  return hash === pristine || (data.tasks.length === 0 && data.done.length === 0)
+/** この端末に、まだ課題を何も入れていないか（初めて開いた・入れ直した） */
+export function isUntouched(data: Persisted): boolean {
+  return data.tasks.length === 0 && data.done.length === 0
 }
 
 export type Step =
@@ -97,7 +79,7 @@ export type Step =
  * サーバーを読んだあと、どうするか。
  * - サーバーにまだなければ、この端末の分を置く
  * - この人とそろえたことがない端末（初めてログインした・別の人だった）：
- *   この端末がまだ何も入れていなければサーバーの分を使い、入れていればたずねる
+ *   この端末にまだ課題がなければサーバーの分を使い、入れていればたずねる
  * - そろえたことがある端末：変わったほうを使う。どちらも変わっていればたずねる
  */
 export function decide(input: {
@@ -155,7 +137,7 @@ export async function syncOnce(io: SyncIO): Promise<void> {
       meta: readMeta(),
       userId: io.userId,
       localHash: hash,
-      localUntouched: isUntouched(data, hash),
+      localUntouched: isUntouched(data),
       serverRev: rev,
       serverHasData: server !== null,
     })

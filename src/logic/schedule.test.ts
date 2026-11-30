@@ -3,6 +3,7 @@ import { DAY_MS, HOUR_MS } from '../constants'
 import type { Schedule, Settings } from '../types'
 import {
   addDays,
+  daysFromToday,
   availHours,
   dayKey,
   hasUpcoming,
@@ -171,5 +172,13 @@ describe('availHours', () => {
     // 11/24 23:00 〜 11/25 9:00：休み 1h 分 + 実習 9h 分
     const v = availHours(jst(2026, 11, 24, 23), jst(2026, 11, 25, 9), S, sch, NOW)
     expect(v).toBeCloseTo(0 + (9 / 24) * 2.5)
+  })
+})
+
+describe('daysFromToday', () => {
+  it('今日から○日後の、指定した時刻', () => {
+    const now = new Date(2026, 10, 30, 22, 15).getTime()
+    expect(new Date(daysFromToday(now, 1, 17, 0))).toEqual(new Date(2026, 11, 1, 17, 0))
+    expect(new Date(daysFromToday(now, 0, 8, 30))).toEqual(new Date(2026, 10, 30, 8, 30))
   })
 })

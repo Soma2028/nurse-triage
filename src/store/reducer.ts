@@ -9,7 +9,6 @@ import {
 import { emptyTimetable, slotKey } from '../logic/timetable'
 import { addWork, workOf } from '../logic/today'
 import type { ClassSlot, DayKind, Period, Settings, Task, Timetable } from '../types'
-import { sampleTasks } from './sample'
 import { load, type Persisted } from './storage'
 
 export type UndoKind = 'complete' | 'remove'
@@ -220,7 +219,7 @@ export function reducer(state: State, action: Action): State {
   }
 }
 
-/** 起動時の状態：保存データがあればそれ（古い印は掃除）、なければサンプル課題 */
+/** 起動時の状態：保存データがあればそれ（古い印は掃除）、なければ空 */
 export function initState(now: number, persisted: Persisted | null = load()): State {
   if (persisted)
     return {
@@ -230,7 +229,7 @@ export function initState(now: number, persisted: Persisted | null = load()): St
       undo: null,
     }
   return {
-    tasks: sampleTasks(now),
+    tasks: [],
     done: [],
     settings: { ...DEFAULT_SETTINGS },
     schedule: {},

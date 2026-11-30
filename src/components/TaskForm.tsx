@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent } from 'react'
 import { IMPORTANCE_LABEL, TASK_TYPE_KEYS, TASK_TYPES } from '../constants'
-import { daysFromToday } from '../store/sample'
+import { daysFromToday } from '../logic/schedule'
 import type { Importance, Task, TaskType } from '../types'
 import { formatDue, fromDatetimeLocal, toDatetimeLocal } from '../utils/format'
 import { Group, HoursStepper, Picker, Row } from './Group'
