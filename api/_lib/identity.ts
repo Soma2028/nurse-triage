@@ -20,7 +20,12 @@ export function authorizedParties(env: Record<string, string | undefined>): stri
   const parties = ['https://nurse-triage-amber.vercel.app']
   if (env.VERCEL_ENV === 'production') return parties
   // 開発（vite）と e2e（vite preview の 5174）
-  parties.push('http://localhost:5173', 'http://localhost:4173', 'http://localhost:5174')
+  parties.push(
+    'http://localhost:5173',
+    'http://localhost:4173',
+    'http://localhost:5174',
+    'http://localhost:5175', // e2e のパスキー（/api つきの開発サーバー）
+  )
   for (const host of [env.VERCEL_URL, env.VERCEL_BRANCH_URL]) {
     if (host) parties.push(`https://${host}`)
   }

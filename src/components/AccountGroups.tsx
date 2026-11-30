@@ -1,7 +1,18 @@
-import { useAuth, useClerk, useUser } from '@clerk/react'
-import { ChevronRight, LogIn, Mail, UserRound, Users } from 'lucide-react'
+import { ChevronRight, KeyRound, LogIn, Plus, UserRound, Users } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  AUTH_ERROR_TEXT,
+  createPasskey,
+  deletePasskey,
+  listPasskeys,
+  newRecoveryCode,
+  prepare,
+  type PasskeyInfo,
+  type Prepared,
+} from '../auth/passkey'
+import { signOut, useAuth } from '../auth/session'
 import { forgetMeta } from '../sync/cloudData'
+import { formatDay } from '../utils/format'
 import { authedCall } from '../social/api'
 import { useSocialAvailable } from '../social/SocialContext'
 import { useCheersSeen } from '../social/cheersSeen'
@@ -14,7 +25,8 @@ import { forgetDeviceLink, unlinkThisDevice } from '../social/deviceLink'
 import { FriendsPanel } from './FriendsPanel'
 import { Group, LinkRow, Row } from './Group'
 import { ProfileForm } from './ProfileForm'
-import { LoginForm } from './LoginForm'
+import { CodeCopy } from './CodeCopy'
+import { PasskeyLogin } from './PasskeyLogin'
 import { Sheet } from './Sheet'
 
 const rowBtn =
@@ -100,7 +112,7 @@ function LocalProfileGroup({ loginRow }: { loginRow: ReactNode }) {
   )
 }
 
-/** Clerk がこれだけたっても動き出さなければ、つながらないとみなす */
+/** ログインの状態がこれだけたってもわからなければ、つながらないとみなす */
 const LOAD_TIMEOUT_MS = 10_000
 
 function SignedProfileGroup({ onOpenFriends }: { onOpenFriends: () => void }) {
@@ -175,7 +187,7 @@ function SignedProfileGroup({ onOpenFriends }: { onOpenFriends: () => void }) {
           }
         />
         <Sheet open={loginOpen} title="ログイン" onClose={() => setLoginOpen(false)}>
-          <LoginForm
+          <PasskeyLogin
             onDone={() => {
               setLoginOpen(false)
               setJustSignedIn(true)
@@ -285,27 +297,42 @@ export function AccountRow({ onOpen }: { onOpen: () => void }) {
 function SignedAccountRow({ onOpen }: { onOpen: () => void }) {
   const { isSignedIn } = useAuth()
   if (!isSignedIn) return null
-  // メールアドレスは一覧には出さず、アカウントのページで見せる
-  return <LinkRow icon={Mail} label="アカウント" onClick={onOpen} />
+  return <LinkRow icon={KeyRound} label="アカウント" onClick={onOpen} />
 }
 
-type Confirm = 'signOut' | 'delete' | null
+type Confirm =
+  | { kind: 'signOut' }
+  | { kind: 'delete' }
+  | { kind: 'passkey'; passkey: PasskeyInfo }
+  | { kind: 'newCode' }
+  | { kind: 'code'; code: string }
+  | null
 
 const primaryBtn =
-  'min-h-12 rounded-full bg-primary text-base font-bold text-on-primary transition hover:bg-primary-strong'
+  'min-h-12 rounded-full bg-primary text-base font-bold text-on-primary transition hover:bg-primary-strong disabled:opacity-60'
 const dangerBtn =
   'min-h-12 rounded-full bg-danger text-base font-bold text-on-primary transition hover:opacity-90 disabled:opacity-60'
 const cancelBtn =
   'min-h-12 rounded-full border border-line bg-surface text-base font-bold text-ink transition hover:bg-paper'
 
-/** せっていのアカウントのページ：メールアドレス・ログアウト・退会（どちらももう一度たずねる） */
+/** パスキーの行の下の一言（「作った日 11/30(月)・最後に使った日 12/1(火)」） */
+function passkeyDates(p: PasskeyInfo) {
+  const made = `作った日 ${formatDay(p.createdAt)}`
+  return p.lastUsedAt ? `${made}・最後に使った日 ${formatDay(p.lastUsedAt)}` : made
+}
+
+/**
+ * せっていのアカウントのページ：パスキー（一覧・足す・消す。最後の1つは消せない）・
+ * 復元コードを作り直す・ログアウト・退会（どれももう一度たずねる）
+ */
 export function AccountPage({ onGone }: { onGone: () => void }) {
   const { isLoaded, isSignedIn, getToken } = useAuth()
-  const { user } = useUser()
-  const { signOut } = useClerk()
   const [confirm, setConfirm] = useState<Confirm>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [passkeys, setPasskeys] = useState<PasskeyInfo[] | null>(null)
+  // パスキーを足すときの challenge（iPhone は押してすぐでないとパスキーの画面を出さないので、先に受け取る）
+  const [ready, setReady] = useState<Prepared | null>(null)
   const close = () => {
     setConfirm(null)
     setError(null)
@@ -316,7 +343,44 @@ export function AccountPage({ onGone }: { onGone: () => void }) {
     if (isLoaded && !isSignedIn) onGone()
   }, [isLoaded, isSignedIn, onGone])
 
-  const email = user?.primaryEmailAddress?.emailAddress ?? ''
+  useEffect(() => {
+    if (!isSignedIn) return
+    let alive = true
+    void listPasskeys().then((list) => alive && setPasskeys(list))
+    void prepare('register').then((r) => alive && setReady(r.ok ? r.value : null))
+    return () => {
+      alive = false
+    }
+  }, [isSignedIn])
+
+  const addPasskey = async () => {
+    setError(null)
+    setBusy(true)
+    const r = await createPasskey(ready)
+    setBusy(false)
+    setReady(null)
+    void prepare('register').then((x) => setReady(x.ok ? x.value : null))
+    if (!r.ok) return setError(AUTH_ERROR_TEXT[r.error])
+    setPasskeys(await listPasskeys())
+  }
+
+  const removePasskey = async (p: PasskeyInfo) => {
+    setBusy(true)
+    const r = await deletePasskey(p.id)
+    setBusy(false)
+    if (r === 'last') return setError('最後のパスキーは消せないよ。')
+    if (!r) return setError(AUTH_ERROR_TEXT.offline)
+    setPasskeys(r)
+    close()
+  }
+
+  const remakeCode = async () => {
+    setBusy(true)
+    const code = await newRecoveryCode()
+    setBusy(false)
+    if (!code) return setError(AUTH_ERROR_TEXT.offline)
+    setConfirm({ kind: 'code', code })
+  }
 
   const deleteAccount = async () => {
     setBusy(true)
@@ -334,21 +398,130 @@ export function AccountPage({ onGone }: { onGone: () => void }) {
     close()
   }
 
+  const only = (passkeys?.length ?? 0) <= 1
+
   return (
     <>
       <div className="flex flex-col gap-6">
+        <Group label="パスキー">
+          {passkeys === null ? (
+            <p className="flex min-h-12 items-center px-4 text-sm text-ink-muted">
+              読み込んでいるよ
+            </p>
+          ) : (
+            passkeys.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => {
+                  setError(null)
+                  setConfirm({ kind: 'passkey', passkey: p })
+                }}
+                className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left transition hover:bg-paper"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-base text-ink">{p.name}</span>
+                  <span className="block truncate text-xs text-ink-muted">{passkeyDates(p)}</span>
+                </span>
+                <ChevronRight aria-hidden className="size-4 shrink-0 text-ink-muted" />
+              </button>
+            ))
+          )}
+          <LinkRow
+            icon={Plus}
+            label="パスキーを足す"
+            chevron={false}
+            disabled={busy}
+            onClick={addPasskey}
+          />
+        </Group>
+        {error && confirm === null && (
+          <p role="alert" className="-mt-4 px-4 text-sm font-bold text-danger">
+            {error}
+          </p>
+        )}
         <Group>
-          <Row icon={Mail} label="メールアドレス">
-            <span className="truncate pr-2 text-sm text-ink-muted">{email}</span>
-          </Row>
+          <LinkRow label="復元コードを作り直す" onClick={() => setConfirm({ kind: 'newCode' })} />
         </Group>
         <Group>
-          <LinkRow label="ログアウト" chevron={false} onClick={() => setConfirm('signOut')} />
-          <LinkRow label="退会する" danger onClick={() => setConfirm('delete')} />
+          <LinkRow
+            label="ログアウト"
+            chevron={false}
+            onClick={() => setConfirm({ kind: 'signOut' })}
+          />
+          <LinkRow label="退会する" danger onClick={() => setConfirm({ kind: 'delete' })} />
         </Group>
       </div>
 
-      <Sheet open={confirm === 'signOut'} title="ログアウトする？" onClose={close}>
+      <Sheet
+        open={confirm?.kind === 'passkey'}
+        title={confirm?.kind === 'passkey' ? `「${confirm.passkey.name}」のパスキー` : ''}
+        onClose={close}
+      >
+        {confirm?.kind === 'passkey' && (
+          <div className="flex flex-col gap-4">
+            <p className="text-sm leading-6 text-ink">{passkeyDates(confirm.passkey)}</p>
+            {only ? (
+              <p className="text-sm leading-6 text-ink">最後のパスキーは消せないよ。</p>
+            ) : (
+              <>
+                <p className="text-sm leading-6 text-ink">
+                  消すと、このパスキーではログインできなくなるよ。
+                </p>
+                {error && (
+                  <p role="alert" className="text-sm font-bold text-danger">
+                    {error}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  onClick={() => removePasskey(confirm.passkey)}
+                  disabled={busy}
+                  className={dangerBtn}
+                >
+                  消す
+                </button>
+              </>
+            )}
+            <button type="button" onClick={close} className={cancelBtn}>
+              {only ? '閉じる' : 'やめる'}
+            </button>
+          </div>
+        )}
+      </Sheet>
+
+      <Sheet open={confirm?.kind === 'newCode'} title="復元コードを作り直す？" onClose={close}>
+        <div className="flex flex-col gap-4">
+          <p className="text-sm leading-6 text-ink">作り直すと、前のコードは使えなくなるよ。</p>
+          {error && (
+            <p role="alert" className="text-sm font-bold text-danger">
+              {error}
+            </p>
+          )}
+          <button type="button" onClick={remakeCode} disabled={busy} className={primaryBtn}>
+            作り直す
+          </button>
+          <button type="button" onClick={close} className={cancelBtn}>
+            やめる
+          </button>
+        </div>
+      </Sheet>
+
+      <Sheet open={confirm?.kind === 'code'} title="新しい復元コード" onClose={close}>
+        {confirm?.kind === 'code' && (
+          <div className="flex flex-col gap-4">
+            <p className="text-sm leading-6 text-ink">
+              パスキーをなくしたときに使うよ。スクショして取っておいてね。
+            </p>
+            <CodeCopy code={confirm.code} long />
+            <button type="button" onClick={close} className={primaryBtn}>
+              取っておいた
+            </button>
+          </div>
+        )}
+      </Sheet>
+
+      <Sheet open={confirm?.kind === 'signOut'} title="ログアウトする？" onClose={close}>
         <div className="flex flex-col gap-4">
           <p className="text-sm leading-6 text-ink">
             課題はこの端末に残るよ。またログインすると、保存とフレンドの機能が使えるよ。
@@ -371,10 +544,10 @@ export function AccountPage({ onGone }: { onGone: () => void }) {
         </div>
       </Sheet>
 
-      <Sheet open={confirm === 'delete'} title="退会する？" onClose={close}>
+      <Sheet open={confirm?.kind === 'delete'} title="退会する？" onClose={close}>
         <div className="flex flex-col gap-4">
           <p className="text-sm leading-6 text-ink">
-            プロフィールとフレンド、保存してある課題が消えて、もとに戻せないよ。課題はこの端末に残るよ。
+            プロフィールとフレンド、保存してある課題、パスキーが消えて、もとに戻せないよ。課題はこの端末に残るよ。
           </p>
           {error && (
             <p role="alert" className="text-sm font-bold text-danger">

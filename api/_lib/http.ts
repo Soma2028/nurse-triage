@@ -106,6 +106,9 @@ export async function handle(
 let socialDeps: (SocialDeps & { clerk: Identity | null }) | undefined
 
 function getSocialDeps(): SocialDeps & { clerk: Identity | null } {
+  // e2e（e2e/apiDeps.ts）だけ：手元の Postgres を使う。本番では入らない
+  const e2e = (globalThis as { __nurseTriageSocialDeps?: typeof socialDeps }).__nurseTriageSocialDeps
+  if (e2e) return e2e
   if (!socialDeps) {
     const env = readSocialEnv()
     const { VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, CLERK_SECRET_KEY } = process.env

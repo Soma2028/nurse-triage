@@ -41,9 +41,57 @@ function pdfjsAssets(): Plugin {
   }
 }
 
+/**
+ * e2e のパスキーのテスト用（E2E_API=1 の開発サーバーだけ）：/api/* を api/*.ts の関数で答える。
+ * DB は手元の Postgres（PGlite）。本番のビルドには関係しない
+ */
+function e2eApi(): Plugin {
+  return {
+    name: 'e2e-api',
+    apply: 'serve',
+    configureServer(server) {
+      if (process.env.E2E_API !== '1') return
+      server.middlewares.use(async (req, res, next) => {
+        const url = new URL(req.url ?? '/', `http://${req.headers.host}`)
+        if (!url.pathname.startsWith('/api/')) return next()
+        try {
+          const deps = await server.ssrLoadModule('/e2e/apiDeps.ts')
+          await deps.installE2eDeps(import.meta.dirname)
+          const mod = await server.ssrLoadModule(`/api/${url.pathname.slice('/api/'.length)}.ts`)
+          const handler = mod[req.method ?? 'GET']
+          if (!handler) {
+            res.statusCode = 405
+            return res.end()
+          }
+          const chunks: Buffer[] = []
+          for await (const c of req) chunks.push(c as Buffer)
+          const headers = new Headers()
+          for (const [k, v] of Object.entries(req.headers))
+            if (typeof v === 'string') headers.set(k, v)
+          const response: Response = await handler(
+            new Request(url, {
+              method: req.method,
+              headers,
+              body:
+                req.method === 'GET' || req.method === 'HEAD' ? undefined : Buffer.concat(chunks),
+            }),
+          )
+          res.statusCode = response.status
+          response.headers.forEach((v, k) => res.setHeader(k, v))
+          res.end(Buffer.from(await response.arrayBuffer()))
+        } catch (e) {
+          console.error('[e2e-api]', e)
+          res.statusCode = 500
+          res.end()
+        }
+      })
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), tailwindcss(), pdfjsAssets()],
+  plugins: [react(), tailwindcss(), pdfjsAssets(), e2eApi()],
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts', 'api/**/*.test.ts'],

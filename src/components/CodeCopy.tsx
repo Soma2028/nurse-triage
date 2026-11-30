@@ -2,8 +2,11 @@ import { Copy } from 'lucide-react'
 import { useState } from 'react'
 import { Group } from './Group'
 
-/** フレンドのコードを大きく出し、右にコピーのボタン（招待のページ・シートで共通） */
-export function CodeCopy({ code }: { code: string }) {
+/**
+ * コードを大きく出し、右にコピーのボタン（フレンドのコード・復元コードで共通）。
+ * long は長いコード（復元コード）：360px でも1行に収まる大きさにする
+ */
+export function CodeCopy({ code, long = false }: { code: string; long?: boolean }) {
   const [copied, setCopied] = useState(false)
   const copy = async () => {
     try {
@@ -16,7 +19,11 @@ export function CodeCopy({ code }: { code: string }) {
   return (
     <Group>
       <div className="flex min-h-14 items-center gap-2 pr-2 pl-4">
-        <span className="min-w-0 flex-1 text-title font-bold tracking-widest text-ink tabular-nums select-text">
+        <span
+          className={`min-w-0 flex-1 font-bold text-ink tabular-nums select-text ${
+            long ? 'text-base tracking-wide' : 'text-title tracking-widest'
+          }`}
+        >
           {code}
         </span>
         <button

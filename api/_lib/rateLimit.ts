@@ -23,7 +23,7 @@ export const LIMITS = {
   /** 通知の登録（ログインがないので、接続元ごと） */
   subscribe: { max: 20, windowSec: 3600 },
   /** パスキーを作る・ログインする（ログインの前なので接続元ごと） */
-  auth: { max: 30, windowSec: 3600 },
+  auth: { max: 60, windowSec: 3600 },
   /** 復元コードでログイン（総当たりで探されないよう少なく。接続元ごと） */
   recover: { max: 10, windowSec: 3600 },
   /** 課題・予定・せっていの保存（読む・置く） */
