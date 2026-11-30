@@ -6,6 +6,7 @@ import { RotateNotice } from './components/RotateNotice'
 import { ScheduleScreen } from './components/ScheduleScreen'
 import { loadAccountGroups } from './components/accountGroupsLoader'
 import { SettingsScreen } from './components/SettingsScreen'
+import { SettingsOpener } from './components/settingsOpener'
 import { TaskSheet } from './components/TaskSheet'
 import { TasksScreen } from './components/TasksScreen'
 import { UndoToast } from './components/UndoToast'
@@ -19,7 +20,7 @@ import {
   todayHours,
 } from './logic/schedule'
 import { dayNote, homeView } from './logic/home'
-import { baseTransition } from './motion'
+import { baseTransition, pageSlide } from './motion'
 import { usePendingInvite } from './social/invite'
 import { computeProgress } from './social/progress'
 import { useSocialAvailable } from './social/SocialContext'
@@ -96,19 +97,21 @@ export default function App() {
 
   /** 中のページ（課題のくわしいページ・せっていのページ）にいるとき、同じタブをもう一度押すと一覧に戻す */
   const [resetKey, setResetKey] = useState(0)
-  /** せっていを開いたときに最初に出すページ（ホームのフレンドの様子から来たときだけ 'friends'） */
-  const [settingsStart, setSettingsStart] = useState<'top' | 'friends'>('top')
+  /**
+   * せっていは下のタブではなく、どの画面でも右上の歯車（PC は左のメニュー）から開き、いまの画面の上に右からすべり込む。
+   * null なら閉じている。'friends' はホームのフレンドの様子から来たとき（フレンドのページから開く）
+   */
+  const [settingsPage, setSettingsPage] = useState<'top' | 'friends' | null>(null)
+  const openSettings = useCallback(() => setSettingsPage('top'), [])
+  const closeSettings = useCallback(() => setSettingsPage(null), [])
   const navigate = (s: Screen) => {
-    if (s === screen) setResetKey((k) => k + 1)
-    setSettingsStart('top')
+    // せっていを開いていたら閉じて、そのタブへ
+    if (s === screen && settingsPage === null) setResetKey((k) => k + 1)
+    setSettingsPage(null)
     setScreen(s)
   }
   /** ホームの「フレンド ○人が…」から、せっていのフレンドのページを開く */
-  const openFriends = () => {
-    setSettingsStart('friends')
-    setResetKey((k) => k + 1)
-    setScreen('settings')
-  }
+  const openFriends = () => setSettingsPage('friends')
   const friendsSummary = useFriendsSummary(dayKey(now))
   /** 課題を追加する。カレンダーの日付から開いたときは、その日を締切の初期値にする */
   const openAdd = (defaultDue?: number) => setSheet({ open: true, editingId: null, defaultDue })
@@ -129,93 +132,118 @@ export default function App() {
   return (
     // 画面の高さで固定。見出しとタブは動かず、各画面の真ん中だけがスクロールする
     <div className="flex h-full flex-col wide:pl-60">
-      <DesktopNav current={screen} onNavigate={navigate} onAdd={() => openAdd()} />
+      <DesktopNav
+        current={screen}
+        onNavigate={navigate}
+        onAdd={() => openAdd()}
+        settingsOpen={settingsPage !== null}
+        onOpenSettings={openSettings}
+      />
 
-      <main className="relative min-h-0 flex-1">
-        {/* 画面の切り替えは位置を動かさず、透明度だけのフェード（夢のタネと同じ） */}
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div
-            key={screen}
-            className="h-full"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ ...baseTransition, duration: 0.15 }}
-          >
-            {screen === 'home' && (
-              <HomeScreen
-                key={resetKey}
-                date={formatDay(now)}
-                dayNote={dayNote(settings, schedule, now)}
-                analysed={analysed}
-                hasDone={state.done.length > 0}
-                view={view}
-                plan={plan}
-                redCount={counts.red}
-                blackCount={counts.black}
-                shortage={shortage}
-                worked={workedToday(state.today, now)}
-                friends={socialAvailable ? friendsSummary : null}
-                onOpenFriends={openFriends}
-                classes={
-                  TIMETABLE_ENABLED ? todayClasses(state.timetable, settings, schedule, now) : []
-                }
-                timetable={state.timetable}
-                onSetClass={(weekday, period, slot) =>
-                  dispatch({ type: 'setClass', weekday, period, slot })
-                }
-                onSetProgress={setProgress}
-                onComplete={complete}
-                onEdit={openEdit}
-                onRemove={(id) => dispatch({ type: 'remove', id, now: Date.now() })}
-                onAdd={() => openAdd()}
-              />
+      <SettingsOpener.Provider value={openSettings}>
+        <main className="relative min-h-0 flex-1">
+          {/* 画面の切り替えは位置を動かさず、透明度だけのフェード（夢のタネと同じ） */}
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={screen}
+              className="h-full"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ ...baseTransition, duration: 0.15 }}
+            >
+              {screen === 'home' && (
+                <HomeScreen
+                  key={resetKey}
+                  date={formatDay(now)}
+                  dayNote={dayNote(settings, schedule, now)}
+                  analysed={analysed}
+                  hasDone={state.done.length > 0}
+                  view={view}
+                  plan={plan}
+                  redCount={counts.red}
+                  blackCount={counts.black}
+                  shortage={shortage}
+                  worked={workedToday(state.today, now)}
+                  friends={socialAvailable ? friendsSummary : null}
+                  onOpenFriends={openFriends}
+                  classes={
+                    TIMETABLE_ENABLED ? todayClasses(state.timetable, settings, schedule, now) : []
+                  }
+                  timetable={state.timetable}
+                  onSetClass={(weekday, period, slot) =>
+                    dispatch({ type: 'setClass', weekday, period, slot })
+                  }
+                  onSetProgress={setProgress}
+                  onComplete={complete}
+                  onEdit={openEdit}
+                  onRemove={(id) => dispatch({ type: 'remove', id, now: Date.now() })}
+                  onAdd={() => openAdd()}
+                />
+              )}
+              {screen === 'tasks' && (
+                <TasksScreen
+                  key={resetKey}
+                  analysed={analysed}
+                  done={state.done}
+                  shortage={shortage}
+                  onAdd={() => openAdd()}
+                  onSetProgress={setProgress}
+                  onComplete={complete}
+                  onEdit={openEdit}
+                  onRemove={(id) => dispatch({ type: 'remove', id, now: Date.now() })}
+                  onRestore={(id) => dispatch({ type: 'restore', id, now: Date.now() })}
+                />
+              )}
+              {screen === 'schedule' && (
+                <ScheduleScreen
+                  schedule={schedule}
+                  now={now}
+                  analysed={analysed}
+                  onSetDays={(dates, kind) => dispatch({ type: 'setDays', dates, kind })}
+                  onAddTask={openAdd}
+                  onEditTask={openEdit}
+                />
+              )}
+            </motion.div>
+          </AnimatePresence>
+
+          {/* せっていは、いまの画面の上に右からすべり込む（閉じると元の画面がそのまま残っている） */}
+          <AnimatePresence initial={false}>
+            {settingsPage !== null && (
+              <motion.div
+                key="settings"
+                className="absolute inset-0 z-30 bg-paper"
+                custom={1}
+                variants={pageSlide}
+                initial="enter"
+                animate="show"
+                exit="exit"
+              >
+                {/* せっていの中では歯車を出さない */}
+                <SettingsOpener.Provider value={null}>
+                  <SettingsScreen
+                    settings={settings}
+                    practice={practice}
+                    practiceNote={practiceNote}
+                    onTogglePractice={togglePractice}
+                    onChangeSettings={(patch) => dispatch({ type: 'setSettings', patch })}
+                    timetable={state.timetable}
+                    todayWeekday={new Date(now).getDay()}
+                    initialPage={settingsPage}
+                    onClose={closeSettings}
+                    onSetClass={(weekday, period, slot) =>
+                      dispatch({ type: 'setClass', weekday, period, slot })
+                    }
+                    onSetPeriod={(period, time) => dispatch({ type: 'setPeriod', period, time })}
+                    onSetSaturday={(on) => dispatch({ type: 'setSaturday', on })}
+                  />
+                </SettingsOpener.Provider>
+              </motion.div>
             )}
-            {screen === 'tasks' && (
-              <TasksScreen
-                key={resetKey}
-                analysed={analysed}
-                done={state.done}
-                shortage={shortage}
-                onAdd={() => openAdd()}
-                onSetProgress={setProgress}
-                onComplete={complete}
-                onEdit={openEdit}
-                onRemove={(id) => dispatch({ type: 'remove', id, now: Date.now() })}
-                onRestore={(id) => dispatch({ type: 'restore', id, now: Date.now() })}
-              />
-            )}
-            {screen === 'schedule' && (
-              <ScheduleScreen
-                schedule={schedule}
-                now={now}
-                analysed={analysed}
-                onSetDays={(dates, kind) => dispatch({ type: 'setDays', dates, kind })}
-                onAddTask={openAdd}
-                onEditTask={openEdit}
-              />
-            )}
-            {screen === 'settings' && (
-              <SettingsScreen
-                key={resetKey}
-                settings={settings}
-                practice={practice}
-                practiceNote={practiceNote}
-                onTogglePractice={togglePractice}
-                onChangeSettings={(patch) => dispatch({ type: 'setSettings', patch })}
-                timetable={state.timetable}
-                todayWeekday={new Date(now).getDay()}
-                initialPage={settingsStart}
-                onSetClass={(weekday, period, slot) =>
-                  dispatch({ type: 'setClass', weekday, period, slot })
-                }
-                onSetPeriod={(period, time) => dispatch({ type: 'setPeriod', period, time })}
-                onSetSaturday={(on) => dispatch({ type: 'setSaturday', on })}
-              />
-            )}
-          </motion.div>
-        </AnimatePresence>
-      </main>
+          </AnimatePresence>
+        </main>
+      </SettingsOpener.Provider>
 
       <BottomNav current={screen} onNavigate={navigate} />
 

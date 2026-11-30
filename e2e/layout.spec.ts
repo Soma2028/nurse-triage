@@ -7,7 +7,7 @@ const PHONES = [
   { name: '15', width: 393, height: 852 },
   { name: '360', width: 360, height: 740 },
 ]
-const TABS = ['ホーム', '課題', 'カレンダー', 'せってい'] as const
+const TABS = ['ホーム', '課題', 'カレンダー'] as const
 
 /** ページ全体が動かない（縦も横もスクロールしない）こと */
 async function expectNoPageScroll(page: Page) {
@@ -30,6 +30,13 @@ for (const phone of PHONES) {
       await page.getByRole('button', { name: tab, exact: true }).last().tap()
       await page.waitForTimeout(400)
       await expectNoPageScroll(page)
+      // どの画面でも、右上の歯車からせっていが開き、「‹」で元の画面に戻る
+      await page.getByRole('button', { name: 'せってい', exact: true }).tap()
+      await expect(page.getByRole('heading', { level: 1, name: 'せってい' })).toBeVisible()
+      await page.waitForTimeout(400)
+      await expectNoPageScroll(page)
+      await page.getByRole('button', { name: 'もどる' }).tap()
+      await expect(page.getByRole('heading', { level: 1, name: 'せってい' })).toHaveCount(0)
     }
   })
 }
@@ -38,10 +45,11 @@ test('PC の幅では左にメニューが出て、横にスクロールしな�
   const page = await browser.newPage(PC)
   await page.goto('/')
   await expect(page.getByRole('button', { name: '課題を追加する' }).first()).toBeVisible()
-  for (const tab of TABS) {
+  for (const tab of [...TABS, 'せってい']) {
     await page.getByRole('button', { name: tab, exact: true }).first().click()
     await page.waitForTimeout(400)
     await expectNoPageScroll(page)
   }
+  await expect(page.getByRole('heading', { level: 1, name: 'せってい' })).toBeVisible()
   await page.close()
 })

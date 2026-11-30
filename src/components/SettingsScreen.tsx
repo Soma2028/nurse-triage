@@ -34,6 +34,8 @@ interface Props {
   onSetSaturday: (on: boolean) => void
   /** 最初に開くページ（ホームのフレンドの様子から来たときは 'friends'） */
   initialPage?: 'top' | 'friends'
+  /** せっていを閉じて、元の画面に戻る（一覧の「‹」・左端からのスワイプ） */
+  onClose: () => void
 }
 
 const MIN_H = 0.5
@@ -69,7 +71,7 @@ function TodayLabel({ label, today }: { label: string; today: boolean }) {
 }
 
 /**
- * せってい。一覧（top）には行だけを並べ、押すとページが横からすべり込む。
+ * せってい（どの画面でも右上の歯車から開く）。一覧（top）には行だけを並べ、押すとページが横からすべり込む。
  * 入力のフォーム（プロフィール・ログイン）はシートのまま
  */
 export function SettingsScreen({
@@ -84,6 +86,7 @@ export function SettingsScreen({
   onSetPeriod,
   onSetSaturday,
   initialPage = 'top',
+  onClose,
 }: Props) {
   const { page, dir, go, back, isTop } = usePageNav<Page>('top', initialPage)
   const [helpTab, setHelpTab] = useState<HelpTab>('home')
@@ -93,7 +96,7 @@ export function SettingsScreen({
   const hoursValue = `今日 ${formatHours(practice ? settings.hoursPractice : settings.hoursNormal)}`
 
   const top = (
-    <ScreenLayout title={TITLES.top}>
+    <ScreenLayout title={TITLES.top} onBack={onClose}>
       <div className="flex flex-col gap-6">
         <Suspense fallback={null}>
           <ProfileGroup onOpenFriends={() => go('friends')} />
@@ -229,7 +232,8 @@ export function SettingsScreen({
   }
 
   return (
-    <PageStack pageKey={page} dir={dir} isTop={isTop} onBack={back}>
+    // 一覧でも左端からのスワイプを受け取り、一覧ではせっていを閉じる
+    <PageStack pageKey={page} dir={dir} isTop={false} onBack={isTop ? onClose : back}>
       {content}
     </PageStack>
   )

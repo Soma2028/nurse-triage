@@ -1,5 +1,6 @@
-import { ChevronLeft, Plus } from 'lucide-react'
+import { ChevronLeft, Plus, Settings } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
+import { useSettingsOpener } from './settingsOpener'
 
 interface Props {
   title: ReactNode
@@ -42,6 +43,8 @@ export function ScreenLayout({
 }: Props) {
   // 中身が見出しの下にスクロールして隠れているときだけ、見出しの下に区切りの線を出す
   const [scrolled, setScrolled] = useState(false)
+  // アプリの画面では、どの画面でも右上に歯車（せっていを開く）。PC は左のメニューから開くので出さない
+  const openSettings = useSettingsOpener()
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -69,6 +72,16 @@ export function ScreenLayout({
               {note && <span className="truncate text-xs font-bold text-ink-muted">{note}</span>}
             </h1>
             {aside}
+            {openSettings && (
+              <button
+                type="button"
+                onClick={openSettings}
+                aria-label="せってい"
+                className="-mr-3 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-ink transition hover:bg-surface wide:hidden"
+              >
+                <Settings aria-hidden className="size-6" strokeWidth={1.75} />
+              </button>
+            )}
           </div>
           {sub && <div className="mt-1">{sub}</div>}
         </div>

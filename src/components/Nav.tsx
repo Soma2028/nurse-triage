@@ -1,13 +1,12 @@
 import { CalendarDays, House, ListChecks, Plus, Settings2, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 
-export type Screen = 'home' | 'tasks' | 'schedule' | 'settings'
+export type Screen = 'home' | 'tasks' | 'schedule'
 
 const NAV_ITEMS: { key: Screen; label: string; icon: LucideIcon }[] = [
   { key: 'home', label: 'ホーム', icon: House },
   { key: 'tasks', label: '課題', icon: ListChecks },
   { key: 'schedule', label: 'カレンダー', icon: CalendarDays },
-  { key: 'settings', label: 'せってい', icon: Settings2 },
 ]
 
 interface NavProps {
@@ -22,7 +21,10 @@ export function BottomNav({ current, onNavigate }: NavProps) {
       aria-label="メニュー"
       className="shrink-0 border-t border-line bg-surface pt-1 pr-[env(safe-area-inset-right)] pb-[max(8px,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] wide:hidden"
     >
-      <div className="mx-auto grid max-w-xl grid-cols-4">
+      <div
+        className="mx-auto grid max-w-xl"
+        style={{ gridTemplateColumns: `repeat(${NAV_ITEMS.length}, minmax(0, 1fr))` }}
+      >
         {NAV_ITEMS.map(({ key, label, icon: Icon }) => {
           const active = current === key
           return (
@@ -45,20 +47,27 @@ export function BottomNav({ current, onNavigate }: NavProps) {
   )
 }
 
-/** PC の左に常に出すメニュー。いちばん下に「課題を追加する」 */
+/** PC の左に常に出すメニュー。下に「課題を追加する」、いちばん下に「せってい」 */
 export function DesktopNav({
   current,
   onNavigate,
   onAdd,
+  settingsOpen,
+  onOpenSettings,
   footer,
-}: NavProps & { onAdd: () => void; footer?: ReactNode }) {
+}: NavProps & {
+  onAdd: () => void
+  settingsOpen: boolean
+  onOpenSettings: () => void
+  footer?: ReactNode
+}) {
   return (
     <aside className="fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-line bg-surface/70 px-4 py-6 backdrop-blur wide:flex">
       <p className="px-3 text-base font-bold">看護課題トリアージ</p>
 
       <nav aria-label="メニュー" className="mt-8 flex flex-col gap-1">
         {NAV_ITEMS.map(({ key, label, icon: Icon }) => {
-          const active = current === key
+          const active = !settingsOpen && current === key
           return (
             <button
               key={key}
@@ -87,6 +96,19 @@ export function DesktopNav({
         >
           <Plus aria-hidden className="size-4" strokeWidth={2.5} />
           課題を追加する
+        </button>
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          aria-current={settingsOpen ? 'page' : undefined}
+          className={`flex h-11 items-center gap-3 rounded-2xl px-3 text-left text-sm font-bold transition ${
+            settingsOpen
+              ? 'bg-primary-soft text-primary-ink'
+              : 'text-ink-muted hover:bg-paper hover:text-ink'
+          }`}
+        >
+          <Settings2 aria-hidden className="size-5" strokeWidth={settingsOpen ? 2.25 : 1.75} />
+          せってい
         </button>
       </div>
     </aside>

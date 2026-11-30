@@ -39,7 +39,8 @@ browserTest(
 
 test('せっていのヘルプが開ける', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: 'せってい', exact: true }).last().tap()
+  // せっていは右上の歯車から
+  await page.getByRole('button', { name: 'せってい', exact: true }).tap()
   await page.getByRole('button', { name: /ヘルプ/ }).tap()
   await expect(page.getByRole('heading', { level: 1, name: 'ヘルプ' })).toBeVisible()
   // データの扱い
