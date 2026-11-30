@@ -7,7 +7,6 @@ test('初めて開くと、はじめの画面が出て、ゲストではじめ�
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 1, name: 'ようこそ' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'ゲストではじめる' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'バックアップから読み込む' })).toBeVisible()
 
   await page.getByRole('button', { name: 'ゲストではじめる' }).tap()
   await expect(page.getByRole('heading', { level: 1, name: /\d+\/\d+/ })).toBeVisible()

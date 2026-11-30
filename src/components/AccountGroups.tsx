@@ -1,6 +1,7 @@
 import { useAuth, useClerk, useUser } from '@clerk/react'
 import { ChevronRight, LogIn, Mail, UserRound, Users } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { forgetMeta } from '../sync/cloudData'
 import { authedCall } from '../social/api'
 import { useSocialAvailable } from '../social/SocialContext'
 import { useCheersSeen } from '../social/cheersSeen'
@@ -326,6 +327,7 @@ export function AccountPage({ onGone }: { onGone: () => void }) {
       return setError('うまく消せなかったよ。電波のいいところで、もう一度試してね。')
     }
     forgetDeviceLink()
+    forgetMeta() // 次にログインした人とは、そろえ直す
     saveLocalProfile(null) // 退会したら、端末に置いたプロフィールも消す
     await signOut()
     setBusy(false)
@@ -349,7 +351,7 @@ export function AccountPage({ onGone }: { onGone: () => void }) {
       <Sheet open={confirm === 'signOut'} title="ログアウトする？" onClose={close}>
         <div className="flex flex-col gap-4">
           <p className="text-sm leading-6 text-ink">
-            課題はこの端末に残るよ。フレンドの機能は、またログインすると使えるよ。
+            課題はこの端末に残るよ。またログインすると、保存とフレンドの機能が使えるよ。
           </p>
           <button
             type="button"
@@ -372,7 +374,7 @@ export function AccountPage({ onGone }: { onGone: () => void }) {
       <Sheet open={confirm === 'delete'} title="退会する？" onClose={close}>
         <div className="flex flex-col gap-4">
           <p className="text-sm leading-6 text-ink">
-            プロフィールとフレンドが消えて、もとに戻せないよ。課題はこの端末に残るよ。
+            プロフィールとフレンド、保存してある課題が消えて、もとに戻せないよ。課題はこの端末に残るよ。
           </p>
           {error && (
             <p role="alert" className="text-sm font-bold text-danger">

@@ -1,6 +1,5 @@
 import { lazy, Suspense } from 'react'
 import { useSocialAvailable } from '../social/SocialContext'
-import { useBackupImport } from './backupImport'
 import { Chara } from './Chara'
 import { Phrase } from './Phrase'
 import { ScreenLayout } from './ScreenLayout'
@@ -18,12 +17,11 @@ const note = 'px-4 text-center text-xs leading-5 text-ink-muted'
 
 /**
  * はじめの画面（初めて開いたとき・ホーム画面に追加し直したとき）。
- * アカウントを作る（ログイン → プロフィール）か、ゲストではじめるかを選ぶ。
- * 入れ直した人のために、バックアップから読み込むこともできる。どれかを選んだら onDone
+ * アカウントを作る（ログイン → プロフィール）か、ゲストではじめるかを選ぶ。どちらかを選んだら onDone。
+ * 前にログインしていた人は、ログインすると保存してある課題が戻る
  */
 export function WelcomePage({ onDone }: { onDone: () => void }) {
   const social = useSocialAvailable()
-  const importer = useBackupImport(onDone)
 
   return (
     <div className="h-full">
@@ -57,7 +55,7 @@ export function WelcomePage({ onDone }: { onDone: () => void }) {
             )}
             {social && (
               <p className={note}>
-                <Phrase text="アカウントがあると、フレンドと今日の進み具合を見せ合えるよ。前に作った人も、ここからログインできるよ。" />
+                <Phrase text="アカウントがあると、課題が保存されて、機種を変えても戻せるよ。前に作った人は、ログインすると課題が戻るよ。" />
               </p>
             )}
           </div>
@@ -67,23 +65,9 @@ export function WelcomePage({ onDone }: { onDone: () => void }) {
               ゲストではじめる
             </button>
             <p className={note}>
-              <Phrase text="ゲストでも、課題・カレンダー・通知は使えるよ。あとで、せっていからいつでもアカウントを作れるよ。" />
+              <Phrase text="ゲストでも、課題・カレンダー・通知は使えるよ。課題はこの端末の中だけに残るよ。" />
             </p>
           </div>
-
-          <button
-            type="button"
-            onClick={importer.pick}
-            className="min-h-11 self-center rounded-full px-4 text-sm font-bold text-primary-ink transition hover:bg-primary-soft"
-          >
-            バックアップから読み込む
-          </button>
-          {importer.error && (
-            <p role="alert" className="px-4 text-center text-sm font-bold text-danger">
-              {importer.error}
-            </p>
-          )}
-          {importer.element}
         </div>
       </ScreenLayout>
     </div>

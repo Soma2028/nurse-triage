@@ -43,7 +43,7 @@ export type Action =
   | { type: 'setClass'; weekday: number; period: number; slot: ClassSlot | null }
   | { type: 'setPeriod'; period: number; time: Period }
   | { type: 'setSaturday'; on: boolean }
-  /** バックアップを読み込む。課題・予定・せっていなどを丸ごと置き換える */
+  /** サーバーに保存してある分を使う。課題・予定・せっていなどを丸ごと置き換える */
   | { type: 'replaceAll'; data: Persisted; now: number }
   | { type: 'undo' }
   | { type: 'dismissUndo' }

@@ -93,7 +93,7 @@ function toDayLog(v: unknown): DayLog | undefined {
   return { day: l.day, hours: l.hours }
 }
 
-/** 保存の形のデータを確かめて読む。おかしなところは捨てたり初期値で補ったりする（バックアップの読み込みでも使う） */
+/** 保存の形のデータを確かめて読む。おかしなところは捨てたり初期値で補ったりする（サーバーに保存してある分を読むときも使う） */
 export function toPersisted(data: unknown): Persisted | null {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return null
   const d = data as Record<string, unknown>

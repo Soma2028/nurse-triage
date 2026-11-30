@@ -1,12 +1,19 @@
 import { useEffect, useMemo, useReducer, useState, type ReactNode } from 'react'
 import { StoreContext } from './context'
+import { dataOf, hashData, markPristine } from '../sync/cloudData'
 import { initState, reducer } from './reducer'
-import { save } from './storage'
+import { load, save } from './storage'
 
 const TICK_MS = 30_000
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [state, dispatch] = useReducer(reducer, undefined, () => initState(Date.now()))
+  const [state, dispatch] = useReducer(reducer, undefined, () => {
+    const persisted = load()
+    const s = initState(Date.now(), persisted)
+    // サンプルの課題で始めたときは指紋を覚えておく（ログインしたとき、何も変えていなければ保存してある課題を使う）
+    if (!persisted) markPristine(hashData(dataOf(s)))
+    return s
+  })
   const [now, setNow] = useState(() => Date.now())
 
   // 「あと○時間」や判定が古くならないよう、定期的と画面に戻ったときに時刻を更新

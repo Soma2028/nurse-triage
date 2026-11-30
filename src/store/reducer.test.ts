@@ -228,7 +228,7 @@ describe('reducer: 実習スケジュール', () => {
     expect(s.timetable).toEqual(emptyTimetable())
   })
 
-  it('バックアップの読み込みで丸ごと置き換え、元に戻すは消す', () => {
+  it('保存してある課題で丸ごと置き換え、元に戻すは消す', () => {
     let s = reducer(base(), { type: 'complete', id: 'a', now: NOW })
     expect(s.undo).not.toBeNull()
     s = reducer(s, {
