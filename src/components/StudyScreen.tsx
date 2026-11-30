@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { knownCount } from '../logic/quiz'
 import { useStore } from '../store/context'
 import { useSlideSets } from '../store/slides'
+import { countPdfPages, readPdf } from '../utils/pdf'
 import type { Card } from '../types'
 import { CardSheet, type CardDraft } from './CardSheet'
 import { DeckPage } from './DeckPage'
@@ -157,6 +158,8 @@ export function StudyScreen() {
       </PageStack>
       <SlideImportSheet
         open={importing}
+        readPdf={readPdf}
+        countPdfPages={countPdfPages}
         onClose={() => setImporting(false)}
         onDone={(sid) => {
           setImporting(false)

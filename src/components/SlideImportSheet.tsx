@@ -183,7 +183,7 @@ export function SlideImportSheet({
           <p className="px-4 text-sm leading-6 text-ink">
             {step.pdf
               ? step.pages !== undefined && step.pages > PDF_CONFIRM_PAGES
-                ? `${step.pages}ページあるよ。読み込むのに少し時間がかかるよ。`
+                ? `${step.pages}ページあるよ。読み込む？`
                 : `${step.pages ?? ''}${step.pages !== undefined ? 'ページの' : ''}PDF を読み込むよ。`
               : `写真 ${step.files.length}枚を読み込むよ。`}
           </p>

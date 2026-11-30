@@ -133,3 +133,28 @@ test('スライド：写真を読み込み、なぞって帯を描き、押す�
   await page.getByRole('radio', { name: 'スライド' }).tap()
   await expect(page.getByText('2ページ・帯 1本')).toBeVisible()
 })
+
+test('スライド：PDF を読み込むと、ページごとに1枚ずつになる', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: '暗記', exact: true }).last().tap()
+  await page.getByRole('radio', { name: 'スライド' }).tap()
+  await page.getByRole('button', { name: 'スライドを読み込む' }).tap()
+  await page
+    .locator('input[type=file][accept="application/pdf,.pdf"]')
+    .setInputFiles(new URL('./slides.pdf', import.meta.url).pathname)
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('2ページのPDF を読み込むよ。')).toBeVisible()
+  await expect(dialog.getByLabel('スライドの名前')).toHaveValue('slides')
+  await dialog.getByRole('button', { name: '読み込む' }).tap()
+
+  await expect(page.getByRole('heading', { level: 1, name: 'slides' })).toBeVisible()
+  await expect(page.getByText('1 / 2')).toBeVisible()
+  // 横長のページの大きさのまま（720×405 → 長い辺 1600px）
+  const img = page.getByRole('img', { name: '1ページ目' })
+  await expect(img).toBeVisible()
+  expect(await img.evaluate((el: HTMLImageElement) => [el.naturalWidth, el.naturalHeight])).toEqual(
+    [1600, 900],
+  )
+  await page.getByRole('button', { name: '次のページ' }).tap()
+  await expect(page.getByText('2 / 2')).toBeVisible()
+})
