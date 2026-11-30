@@ -74,7 +74,7 @@
 
 ## ログイン・フレンド（実装済み）
 
-- `SPEC-social.md` の段階1〜9はすべて済み（ログイン・プロフィール・フレンド・招待リンクと QR・今日の進み具合・応援・課題の保存）。テーブルは `migrations/002_social.sql` と `003_blocks.sql`（どちらも実行済み）、`007_user_data.sql`（まだ実行していない。2026-11-30）
+- `SPEC-social.md` の段階1〜9はすべて済み（ログイン・プロフィール・フレンド・招待リンクと QR・今日の進み具合・応援・課題の保存）。テーブルは `migrations/002_social.sql` と `003_blocks.sql`（どちらも実行済み）、`007_user_data.sql`（実行済み）
 - API が 500 を返すときは `http.ts` の `reportError` が `[api-error]` をログに出し、`api_errors`（`006_api_errors.sql`）に残す。cron が `ERROR_ALERT_USER_ID` の端末に通知する（`api/_lib/errorLog.ts`）。新しい API も `handle`・`handleAuthed` を通せば自動で入る
 - API の回数制限は `api/_lib/rateLimit.ts`（決まりは `LIMITS`）。数えられないときは通す（アプリを止めない）。新しい API を足すときは、ここで回数を決める
 - 新しいテーブル・列が要る変更では、SQL を `migrations/` に足し、ユーザーに実行してもらう。**実行し忘れても読み込みが止まらないようにする**：`socialDb.ts` の `Schema` に足し、ないときは「ないもの」として読む（写真なし・0件など）。ないものを使う操作は `NotReadyError`（503・`not_ready`）で断る。`socialDb.pglite.test.ts` に、その SQL をまだ実行していないときのテストも足す
