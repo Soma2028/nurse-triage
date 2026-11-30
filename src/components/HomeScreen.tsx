@@ -71,7 +71,7 @@ function TriageTag({ a, rank }: { a: Analysed; rank: number }) {
       aria-hidden
       className={`relative flex w-16 shrink-0 flex-col items-center gap-1 px-1 pt-8 pb-3 text-center ${style.tag}`}
     >
-      <span className="absolute top-2 left-1/2 size-3 -translate-x-1/2 rounded-full bg-surface ring-2 ring-black/15" />
+      <span className="absolute top-2 left-1/2 size-3 -translate-x-1/2 rounded-full bg-surface ring-2 ring-ink/15" />
       <span className="text-title leading-none font-black tabular-nums">{rank}</span>
       <span className="text-xs leading-tight font-bold tracking-tighter whitespace-nowrap">
         {a.label}

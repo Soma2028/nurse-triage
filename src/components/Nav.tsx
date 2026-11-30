@@ -71,7 +71,7 @@ export function DesktopNav({
   footer?: ReactNode
 }) {
   return (
-    <aside className="fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-line bg-surface/70 px-4 py-6 backdrop-blur wide:flex">
+    <aside className="fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-line bg-surface px-4 py-6 wide:flex">
       <p className="px-3 text-base font-bold">看護課題トリアージ</p>
 
       <nav aria-label="メニュー" className="mt-8 flex flex-col gap-1">

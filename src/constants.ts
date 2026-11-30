@@ -47,19 +47,24 @@ export const DAY_MS = 24 * HOUR_MS
 export const TRIAGE_STYLE: Record<Triage, { tag: string; bar: string; dot: string; name: string }> =
   {
     black: {
-      tag: 'bg-tag-black text-white',
+      tag: 'bg-tag-black text-on-primary',
       bar: 'bg-tag-black',
       dot: 'bg-tag-black',
       name: '黒',
     },
-    red: { tag: 'bg-tag-red text-white', bar: 'bg-tag-red', dot: 'bg-tag-red', name: '赤' },
+    red: { tag: 'bg-tag-red text-on-primary', bar: 'bg-tag-red', dot: 'bg-tag-red', name: '赤' },
     yellow: {
       tag: 'bg-tag-yellow text-ink',
       bar: 'bg-tag-yellow',
       dot: 'bg-tag-yellow',
       name: '黄',
     },
-    green: { tag: 'bg-tag-green text-white', bar: 'bg-tag-green', dot: 'bg-tag-green', name: '緑' },
+    green: {
+      tag: 'bg-tag-green text-on-primary',
+      bar: 'bg-tag-green',
+      dot: 'bg-tag-green',
+      name: '緑',
+    },
   }
 
 /**
