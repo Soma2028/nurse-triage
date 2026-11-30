@@ -69,26 +69,30 @@
 - `registerServiceWorker` は、main.tsx がログインのキーを待つ間にページの load が終わっていても、すぐ登録する（load を待つと登録されないことがあった）
 - 課題名はサーバーに送らないのが初期設定（課題名に患者の情報が入りやすいため）
 - 環境変数・Neon・cron-job.org の準備はユーザーがやる。段階3の前に必要なものを示して待つ
-- セキュリティのヘッダー（CSP・X-Frame-Options など）は `vercel.json` にある。CSP は自分のアプリと Clerk（`cosmic-chow-5908.clerk.accounts.dev`・`*.protect.clerk.com`・`img.clerk.com`）と Cloudflare のロボット対策だけを許す。Clerk を本番のインスタンスに切り替えたら、CSP の Clerk の場所も直す。外のサイトの読み込みを足すときも CSP を直す
+- セキュリティのヘッダー（CSP・X-Frame-Options など）は `vercel.json` にある。CSP は自分のアプリと Clerk（`cosmic-chow-5908.clerk.accounts.dev`・`*.protect.clerk.com`・`img.clerk.com`。引き継ぎの間だけ。Clerk を外したら消す）と Cloudflare のロボット対策だけを許す。外のサイトの読み込みを足すときも CSP を直す
 - 秘密の値（`.env*`）はリポジトリに入れない
 - VAPID の公開鍵は、アプリが `/api/vapid-key` から取る（フロント用の環境変数は使わない）
 
 ## ログイン・フレンド（実装済み）
 
-- `SPEC-social.md` の段階1〜9はすべて済み（ログイン・プロフィール・フレンド・招待リンクと QR・今日の進み具合・応援・課題の保存）。テーブルは `migrations/002_social.sql` と `003_blocks.sql`（どちらも実行済み）、`007_user_data.sql`（実行済み）
+- `SPEC-social.md` の段階1〜10はすべて済み（ログイン・プロフィール・フレンド・招待リンクと QR・今日の進み具合・応援・課題の保存・パスキー）。テーブルは `migrations/002_social.sql`・`003_blocks.sql`・`007_user_data.sql`・`008_passkeys.sql`（どれも実行済み）
 - API が 500 を返すときは `http.ts` の `reportError` が `[api-error]` をログに出し、`api_errors`（`006_api_errors.sql`）に残す。cron が `ERROR_ALERT_USER_ID` の端末に通知する（`api/_lib/errorLog.ts`）。新しい API も `handle`・`handleAuthed` を通せば自動で入る
 - API の回数制限は `api/_lib/rateLimit.ts`（決まりは `LIMITS`）。数えられないときは通す（アプリを止めない）。新しい API を足すときは、ここで回数を決める
 - 新しいテーブル・列が要る変更では、SQL を `migrations/` に足し、ユーザーに実行してもらう。**実行し忘れても読み込みが止まらないようにする**：`socialDb.ts` の `Schema` に足し、ないときは「ないもの」として読む（写真なし・0件など）。ないものを使う操作は `NotReadyError`（503・`not_ready`）で断る。`socialDb.pglite.test.ts` に、その SQL をまだ実行していないときのテストも足す
-- 招待リンクは `vercel.json` の rewrite で index.html を返し、`main.tsx` の `takeInviteFromUrl` でコードを取り出してアドレスを `/` に戻す。`InviteSheet` は Clerk を使うので、招待から開いたときだけ読み込む
-- 進み具合は `ProgressSync`（Clerk を使うので必要なときだけ読み込む）が、変わったら2秒まとめて `/api/progress` に送る。送るのは日付と数だけ。見せるのをやめるとサーバーの分も消す
+- 招待リンクは `vercel.json` の rewrite で index.html を返し、`main.tsx` の `takeInviteFromUrl` でコードを取り出してアドレスを `/` に戻す。`InviteSheet` は招待から開いたときだけ読み込む
+- 進み具合は `ProgressSync`（SocialSync の中）が、変わったら2秒まとめて `/api/progress` に送る。送るのは日付と数だけ。見せるのをやめるとサーバーの分も消す
 - 応援はフレンドにだけ、同じ相手に1日（日本時間）3回まで。相手の端末に通知で届けるため、`DeviceLink` が通知の端末（devices.user_id）にログインした人を付け、ログアウトの前に外す。通知の文面に課題のことは書かない
 - QR は `qrcode-generator` で SVG を作る（白地に炭色・まわりに4マスの余白）。「QR を出す」で `Zoom`（写真を大きく見るのと共通の部品）に大きく出す
 - iPhone ではリンクからホーム画面のアプリを開けない。招待リンクを Safari・LINE で開くと、アプリの代わりに招待の専用ページ（`InvitePage`。`main.tsx` → `Root.tsx` で出し分け）を出し、コードをコピーしてアプリで貼り付けてもらう（`openExternalBrowser=1` で LINE の中のブラウザを避ける）。index.html の og:image は公開版のアドレスを直接書いているので、ドメインを変えたら直す
-- Clerk の公開キーは `/api/config` から取り、localStorage に置いて次の起動からすぐ使う。Clerk は大きいので、`SocialRoot` と `AccountGroups` を別のファイルに分けて必要なときだけ読み込む（main の JS を 500kB 未満に保つ）。`AccountGroups` は起動の1.5秒後に先に読み込み（`accountGroupsLoader.ts`）、読み込み済みなら lazy でも待たずに出す（せっていを初めて開いたときにプロフィールの行が遅れて出ないように）
+- `AccountGroups`（プロフィール・フレンド・アカウントのページ）は別のファイルに分けて必要なときだけ読み込む（main の JS を 500kB 未満に保つ）。`AccountGroups` は起動の1.5秒後に先に読み込み（`accountGroupsLoader.ts`）、読み込み済みなら lazy でも待たずに出す（せっていを初めて開いたときにプロフィールの行が遅れて出ないように）
 - プロフィールはログインしなくても作れる（`localProfile.ts`、端末の中だけ）。ログイン中は `useMyProfile`（`/api/profile`）がもとで、端末の分をそろえる。写真は端末で 192px の JPEG に縮めた data URL（`photo.ts`）を profiles.photo に置く。`Avatar` は写真があれば写真、なければ絵。`zoomable` を付けると写真をタップで大きく見られる（行全体が押せる場所では付けない）
 - 自分のプロフィールは `useMyProfile`（`/api/profile`）。localStorage にも置き、次に開いたときに読み込みを待たずに出す。ログインした直後でプロフィールがなければ、作るシートを開く
-- サーバーは `Authorization: Bearer <Clerk のセッショントークン>` を `api/_lib/identity.ts` で確かめる。退会は DB のデータを先に消してから Clerk のアカウントを消す
-- ログインは Clerk のメールの6桁コード。画面は Clerk の既製の部品を使わず自前のシートで作る
+- **ログインはパスキー**（2026-11-30 に Clerk から変えた。Clerk の本番には有料のドメインが要るため）。くわしくは `SPEC-social.md` の 2章。パスキーは `nurse-triage-amber.vercel.app` にひもづく（ドメインを変えたら全員作り直し）
+  - 端末：`src/auth/session.ts` の `useAuth()`（Clerk の useAuth と同じ形）・`src/auth/passkey.ts`（`prepare` で challenge を先に受け取る。iPhone は押してすぐでないとパスキーの画面を出さない）・`PasskeyLogin`（作る・ログイン・復元コード）。「ログイン中」にするのは復元コードを見せ終わってから（先にすると、ログインのシートが閉じてしまう）
+  - サーバー：`api/auth.ts`（`?action=` で分ける。Vercel の関数の数を増やさない）・`api/_lib/passkeyAuth.ts`・`http.ts`（Cookie `__Host-nts` を読む・出す、書き込みの Origin の確認）・`identity.ts` の `appIdentity`（`nts_` なら自前、ほかは Clerk）
+  - Clerk は引き継ぎの間だけ。前に Clerk でアカウントを作った人（端末に `user_…` の ID）にだけ `MigrationGate` が Clerk を読み込み、パスキーを作ってもらう。みんなが引き継いだら Clerk を外す（別の作業）
+  - e2e のパスキーは `e2e/passkey.spec.ts`（Chromium のにせの認証器）。`/api` は `vite.config.ts` の `e2eApi`（E2E_API=1 の開発サーバー・5175）が、手元の Postgres（`e2e/apiDeps.ts`）で答える。`http.ts` の `getSocialDeps` は e2e のときだけ `globalThis.__nurseTriageSocialDeps` を使う
+- 退会は DB のデータ（パスキー・セッションも）を先に消してから、Clerk の ID なら Clerk のアカウントも消す
 - プロフィールとフレンドはせっていの中に置く（下のタブは増やさない）。ただしホームのキャラクターの横に、フレンドの様子の一言（人のアイコン＋「3人ががんばってるよ ›」。今日1つ以上完了にした人数。だれもいなければ「フレンドの様子を見る」）を出し、押すとせっていのフレンドのページを開く（ユーザーが選んだ）。数は Clerk を使わない `social/friendsSummary.ts` が、フレンドの一覧の保存（`nurse-triage-friends`）から読む。一覧は `FriendsRefresh`（SocialSync の中）が起動したときとアプリに戻ってきたとき（1分に1回まで）に読み直す
 
 ## 暗記（実装済み）
@@ -117,7 +121,7 @@
 - スマホのブラウザで開いたときは、その前に「ホーム画面に追加してね」の案内（`InstallPage`。判定は `src/install.ts`、出し分けは `Root.tsx`）。ホーム画面から開いたとき・PC では出さない。スマホはブラウザのままでは使えない（「ブラウザのまま使う」はユーザーの希望でなくした。招待のページの「このブラウザで申請する」も PC だけ）。iPhone は Safari とホーム画面のアプリで保存が別なので、追加して開くと「ようこそ」から始まる。e2e は `e2e/fixtures.ts` の `test` でホーム画面から開いたことにする（`navigator.standalone`）。PC の画面は `PC` の設定で開く（`browser.newPage` は iPhone の設定を受け継ぐため）。案内は `e2e/install.spec.ts`
 
 - 初めて開いたとき（ホーム画面に追加し直したときも、端末の保存が空なので同じ）は、アプリの代わりに「ようこそ」の画面（`WelcomePage`。`FirstRunGate` で出し分け）
-- 選べるのは：アカウントを作る（`WelcomeAccount`。メールの6桁コード → プロフィールがなければ作るシート。Clerk を使うので別のファイル）・ゲストではじめる。ログインすると、保存してある課題に置き換わる（端末に課題がないので、たずねない）
+- 選べるのは：アカウントを作る（`WelcomeAccount`。パスキーでアカウントを作る・ログイン・復元コード（`PasskeyLogin`）→ プロフィールがなければ作るシート）・ゲストではじめる。ログインすると、保存してある課題に置き換わる（端末に課題がないので、たずねない）
 - 「初めて」は `store/firstRun.ts`：`nurse-triage-v1` も `nurse-triage-welcomed` もないとき。main.tsx でストアが保存する前に調べる。招待リンクから来たときは出さない（招待の案内を優先）
 - e2e は `playwright.config.ts` の storageState で済ませた状態から始める。はじめの画面は `e2e/welcome.spec.ts`
 

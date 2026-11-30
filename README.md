@@ -33,7 +33,7 @@
 - **暗記**：一問一答（科目ごとに問題と答えを入れ、まだおぼえていない問題からテストする。おぼえた数をバーで見せる）と、スライドの赤シート（PDF か写真を読み込み、指で横になぞったところを赤い帯で隠す。帯は文字の行に自動で合わせ、端の取っ手で直せる。押すと見える・長押しでちらっと見る・2本指で拡大）。スライドは端末の中だけに置く
 - **せってい**：どの画面でも右上の歯車から開く（PC は左のメニューのいちばん下）。行の一覧から、それぞれのページに切り替えて開く。プロフィール（ログイン・フレンド）、実習期間中（切り替えはここだけ）、1日に使える時間（実習中・ふだん）、通知、ヘルプ（ホームの見方・優先度の決め方・カレンダーの使い方・暗記の使い方・データの扱い（端末に置くもの・サーバーに送るもの・消し方））、アカウント（ログアウト・退会）
 - **通知**：締切の前の日・締切の少し前・赤の課題のまとめを、Web プッシュで知らせる。時刻はそれぞれ選べる（初期は前の日 20:00・3時間前・7:00）（iPhone はホーム画面に追加して使う）。課題名は初期設定では送らない（[通知](#通知)）
-- **フレンド**：メールの6桁コードでログインし、プロフィール（ニックネーム・アイコン・学年・ひとこと）を作って、フレンドコード・招待リンク・QR でフレンドになる。今日完了した数と赤の数を見せ合い、応援のスタンプを送れる。課題名は送らない（[フレンド](#フレンド)）
+- **フレンド**：パスキー（Face ID・指紋）でログインし、プロフィール（ニックネーム・アイコン・学年・ひとこと）を作って、フレンドコード・招待リンク・QR でフレンドになる。今日完了した数と赤の数を見せ合い、応援のスタンプを送れる。課題名は送らない（[フレンド](#フレンド)）
 - **時間割**（いまは隠している）：せっていで月〜金・土 × 1〜6限に授業名・教室を入れ、ホームに今日の時間割を出す機能。`src/constants.ts` の `TIMETABLE_ENABLED` を `true` にすると出る（入れた時間割は消えずに残る）
 - **課題の保存**：ログインしている間は、課題・完了した課題・一問一答・カレンダーの予定・せってい・今日進めた時間をサーバーに保存する（スライドは画像が大きいので端末の中だけ）。機種を変えても、同じアカウントでログインすれば戻る。別の端末で変えた分は、アプリを開いたとき・戻ってきたときに読む。この端末とサーバーのどちらも変わっていたら、どっちを使うかたずねる（`src/sync/cloudData.ts`・`DataSync`）
 - 完了・削除・全消去のあと5秒間「元に戻す」
@@ -242,24 +242,25 @@ flowchart TB
 
 ### しくみ
 
-- ログインは **Clerk**（メールのコード）。画面は Clerk の既製の部品を使わず、自前のシートで作っている
-- Clerk の公開キーは `/api/config` から取り、localStorage に置いて次の起動からすぐ使う。Clerk は大きいので、ログインまわりの部品は必要なときだけ読み込む（取れない・つながらないときは「いまはつながらないよ」と出し、課題などはそのまま使える）
-- API はアプリから送られた Clerk のセッショントークンを `@clerk/backend` で確かめる（`Authorization: Bearer …`）
+- ログインは **パスキー**（Face ID・指紋。`@simplewebauthn`）。パスワードもメールアドレスも使わない。なくしたときは復元コード（作ったときに一度だけ見せる）で入る。くわしくは [SPEC-social.md](SPEC-social.md) の 2章
+- ログインの証は HttpOnly・Secure・SameSite=Strict の Cookie（`__Host-nts`）。API は Cookie のセッションを確かめ、書き込みでは Origin も確かめる
+- 前は Clerk（メールのコード）だった。前に Clerk でアカウントを作った人には、開いたときにパスキーへの引き継ぎを案内する（Clerk はその人のときだけ読み込む）
 
 | API                        | 内容                                                                                 |
 | -------------------------- | ------------------------------------------------------------------------------------ |
-| `GET /api/config`          | Clerk の公開キー                                                                     |
+| `GET・POST /api/auth`      | パスキーでアカウントを作る・ログイン・復元コード・パスキーの一覧と削除・ログアウト   |
+| `GET /api/config`          | Clerk の公開キー（引き継ぎの間だけ）                                                 |
 | `GET・PUT /api/profile`    | 自分のプロフィールを読む・作る・直す（初めて作るときにフレンドコードを作る）         |
 | `GET・POST /api/friends`   | 一覧（フレンド・申請・ブロック・届いた応援）と、申請・承認・ブロック・応援などの操作 |
 | `PUT・PATCH /api/progress` | 今日の進み具合を置く・見せるかを切り替える                                           |
 | `POST・DELETE /api/device` | 通知の端末にログインした人を付ける・ログアウトの前に外す（応援の通知のため）         |
-| `DELETE /api/account`      | 退会（こちらのデータを消してから Clerk のアカウントを消す）                          |
+| `DELETE /api/account`      | 退会（パスキー・セッションも含めて、こちらのデータを消す）                           |
 
 ### 自分でデプロイするときの設定（フレンド）
 
-1. **Clerk**：<https://clerk.com> でアプリを作り、ログインの方法を「メール」だけにする。パスワードはオフ、メールの確認コードをオン
-2. **環境変数**：Vercel に `CLERK_PUBLISHABLE_KEY` と `CLERK_SECRET_KEY` を Production と Preview の両方で入れる（Clerk の本番のキーには、`vercel.app` ではない自分のドメインが必要。開発用のキーでも動く）
-3. **テーブル**：Neon の SQL Editor で [migrations/002_social.sql](migrations/002_social.sql)・[003_blocks.sql](migrations/003_blocks.sql)・[004_rate_limits.sql](migrations/004_rate_limits.sql)・[005_profile_photo.sql](migrations/005_profile_photo.sql) を1回ずつ実行する
+1. **テーブル**：Neon の SQL Editor で [migrations/002_social.sql](migrations/002_social.sql)・[003_blocks.sql](migrations/003_blocks.sql)・[004_rate_limits.sql](migrations/004_rate_limits.sql)・[005_profile_photo.sql](migrations/005_profile_photo.sql)・[007_user_data.sql](migrations/007_user_data.sql)・[008_passkeys.sql](migrations/008_passkeys.sql) を1回ずつ実行する
+2. **パスキーのアドレス**：パスキーは公開版のアドレスにひもづく。自分のアドレスで動かすときは、`api/_lib/identity.ts` の `authorizedParties` を直す
+3. （引き継ぎの間だけ）Clerk の `CLERK_PUBLISHABLE_KEY`・`CLERK_SECRET_KEY`。なくてもパスキーでのログインは動く
 4. 応援を通知で届けるには、通知の環境変数（VAPID）も入っている必要がある
 
 ## セキュリティ
@@ -279,7 +280,8 @@ flowchart TB
 
   数えられないとき（テーブルがない・DB の不調）は、アプリを止めないよう通す。古い記録は cron（15分ごと）で消す
 
-- **ログイン**：本番では、公開版のアドレスで作られた Clerk のトークンだけを受け付ける（localhost・プレビューは受け付けない）
+- **ログイン**：パスキーの秘密の鍵は端末の中だけ。サーバーには公開鍵と、セッション・復元コードの SHA-256 だけ。ログインの証は HttpOnly・Secure・SameSite=Strict の Cookie で、プログラムからは読めない。書き込みの API は Origin がこのアプリのものでなければ 403。本番では、公開版のアドレスからの Origin だけを受け付ける（localhost・プレビューは受け付けない）
+- **ログインの回数制限**：パスキーを作る・ログインは接続元ごとに1時間60回、復元コードは10回（総当たり対策。復元コードは約60ビット）
 - **秘密の値**：端末の secret はサーバーに SHA-256 だけ置き、比べるときは時間で中身がわからない方法で比べる。環境変数の値はリポジトリに入れない
 - **使わない入口は置かない**：テスト通知の `/api/test` は消した
 - **エラーに気づく**（`api/_lib/errorLog.ts`、テーブルは [migrations/006_api_errors.sql](migrations/006_api_errors.sql)）：API が 500 を返したら、Vercel のログに `[api-error]` の印つきで1行出し、`api_errors` に「どの API か・番号・DB のエラーの種類」だけ残す（ユーザーの入力や課題の中身は残さない）。15分ごとの cron が、まだ知らせていないエラーがあれば、環境変数 `ERROR_ALERT_USER_ID`（持ち主の Clerk のユーザー ID。`user_…`）の端末に「サーバーでエラーがあったよ」と通知する。持ち主がログインして通知をオンにしている端末に届く。記録は30日で消す。テーブルや環境変数がなければ、記録・通知をしないだけで API は止まらない
@@ -333,7 +335,7 @@ npx vercel --prod
 - 状態管理：`useReducer` + Context（外部ライブラリなし）
 - 保存：localStorage（課題はキー `nurse-triage-v1`、通知の設定と端末の名札は `nurse-triage-push-v1`、ログインまわりは `nurse-triage-clerk-key` `nurse-triage-profile` `nurse-triage-friends` など）
 - 通知：Vercel Functions（`api/`、Node.js）＋ Neon（Postgres、`@neondatabase/serverless`）、web-push（VAPID）、入力の検証は zod、定期実行は cron-job.org
-- ログイン・フレンド：Clerk（`@clerk/react`・`@clerk/backend`）、QR コードは `qrcode-generator`
+- ログイン：パスキー（`@simplewebauthn/server`・`@simplewebauthn/browser`）。前のログインの引き継ぎの間だけ Clerk（`@clerk/react`・`@clerk/backend`）。QR コードは `qrcode-generator`
 - テスト：Vitest（優先度ロジック・プラン・実習スケジュール・ホームに出すもの・reducer・保存・表示の整形・通知のルール・API・cron・同期・プロフィール・フレンド・進み具合・応援）。日付の境界を確かめるため `Asia/Tokyo` 固定で実行し、通知の時刻計算は UTC などでも同じ結果になることを確かめている
 
 ```
