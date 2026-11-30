@@ -1,5 +1,6 @@
 /**
- * ログインした人向けの API（/api/account など）を呼ぶ。Clerk のセッショントークンを付けて送る。
+ * ログインした人向けの API（/api/account など）を呼ぶ。ログインの証は Cookie（自動で付く）。
+ * 引き継ぎの間だけ、Clerk のセッショントークンがあれば Authorization に付ける。
  * 失敗しても例外は投げず、status 0（つながらない）などで返す。
  */
 export interface AuthedResult {
@@ -17,12 +18,12 @@ export async function authedCall(
   body?: unknown,
 ): Promise<AuthedResult> {
   try {
+    // パスキーのログインは Cookie が自動で付く（トークンなし）。引き継ぎの間の Clerk だけトークンを付ける
     const token = await getToken()
-    if (!token) return { ok: false, status: 401, data: null }
     const res = await fetch(path, {
       method,
       headers: {
-        authorization: `Bearer ${token}`,
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
         ...(body === undefined ? {} : { 'content-type': 'application/json' }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),

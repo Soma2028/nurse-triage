@@ -2,7 +2,7 @@
  * フレンド（/api/friends）。一覧は localStorage にも置き、次に開いたときにすぐ出す。
  * ClerkProvider の中でだけ使う。
  */
-import { useAuth } from '@clerk/react'
+import { useAuth } from '../auth/session'
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import { authedCall } from './api'
 import { PROFILE_ICONS, isPhoto, type ProfileIcon } from './profile'

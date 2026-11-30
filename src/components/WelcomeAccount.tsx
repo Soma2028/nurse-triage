@@ -1,4 +1,4 @@
-import { useAuth } from '@clerk/react'
+import { useAuth } from '../auth/session'
 import { useEffect, useState } from 'react'
 import { useLocalProfile } from '../social/localProfile'
 import { useMyProfile } from '../social/useMyProfile'

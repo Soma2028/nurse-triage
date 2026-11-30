@@ -1,4 +1,4 @@
-import { useAuth } from '@clerk/react'
+import { useAuth } from '../auth/session'
 import { useEffect, useState } from 'react'
 import { useFriends, type LookupResult } from '../social/friends'
 import { clearInvite, usePendingInvite } from '../social/invite'

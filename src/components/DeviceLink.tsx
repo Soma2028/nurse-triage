@@ -1,4 +1,4 @@
-import { useAuth } from '@clerk/react'
+import { useAuth } from '../auth/session'
 import { useEffect, useRef } from 'react'
 import { authedCall } from '../social/api'
 import { readDeviceLink, saveDeviceLink } from '../social/deviceLink'

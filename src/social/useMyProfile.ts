@@ -2,7 +2,7 @@
  * 自分のプロフィール。ログインしている人ごとに /api/profile から読み、localStorage にも置いておく
  * （次に開いたとき、読み込みを待たずにすぐ出すため）。ClerkProvider の中でだけ使う。
  */
-import { useAuth } from '@clerk/react'
+import { useAuth } from '../auth/session'
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import { authedCall } from './api'
 import { isProfile, type Profile, type ProfileInput } from './profile'
