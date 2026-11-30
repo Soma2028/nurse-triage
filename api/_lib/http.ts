@@ -122,12 +122,13 @@ function getSocialDeps(): SocialDeps {
 export async function handleAuthed(
   request: Request,
   run: (token: string | null, input: unknown, deps: SocialDeps) => Promise<Result>,
+  maxBytes = MAX_BODY_BYTES,
 ): Promise<Response> {
   // 本文があれば JSON として読む（DELETE /api/account のように本文がないものもある）
   let input: unknown = undefined
   if (request.method !== 'GET') {
     const text = await request.text()
-    if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) {
+    if (new TextEncoder().encode(text).length > maxBytes) {
       return json(413, { error: 'too large' })
     }
     if (text.trim() !== '') {

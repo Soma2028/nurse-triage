@@ -1,6 +1,6 @@
 /**
- * ログイン・プロフィール・フレンドの DB（SPEC-social.md）。通知の db.ts とは分けておく。
- * 課題名・課題の中身はここには入れない。
+ * ログイン・プロフィール・フレンド・課題の保存の DB（SPEC-social.md）。通知の db.ts とは分けておく。
+ * 課題名・課題の中身は user_data にだけ入れる（ログインした人の保存のため）。
  */
 import { neon, type NeonQueryFunction } from '@neondatabase/serverless'
 import type { PushTarget } from './db.js'
@@ -58,6 +58,22 @@ export interface SocialDb {
   /** その人の端末すべての通知の宛先 */
   userSubscriptions(userId: string): Promise<PushTarget[]>
   deleteSubscriptionByEndpoint(endpoint: string): Promise<void>
+
+  // ---- 課題・予定・せっていの保存 ----
+  /** 保存してあるデータ。まだなければ null */
+  getUserData(userId: string): Promise<UserData | null>
+  /**
+   * データを置く。いまの rev が baseRev のときだけ置き、新しい rev を返す（まだなければ baseRev は 0）。
+   * 別の端末が先に置いていて rev がちがう・行がないのに baseRev が 0 でない、ときは null
+   */
+  saveUserData(userId: string, data: unknown, baseRev: number): Promise<number | null>
+}
+
+/** 保存してあるデータ（端末の nurse-triage-v1 と同じ形の JSON） */
+export interface UserData {
+  data: unknown
+  rev: number
+  updatedAt: number // epoch ms
 }
 
 /** 応援のスタンプ */
@@ -134,6 +150,7 @@ interface Schema {
   cheers: boolean // cheers（002）
   blocks: boolean // blocks（003）
   deviceUser: boolean // devices.user_id（002）
+  userData: boolean // user_data（007）
 }
 
 /** テーブルの有る無しを調べ直す間隔 */
@@ -160,7 +177,8 @@ export function sqlSocialDb(sql: SqlTag): SocialDb {
                 where table_schema = 'public' and table_name = 'devices' and column_name = 'user_id') as device_user,
         to_regclass('public.progress') is not null as progress,
         to_regclass('public.cheers') is not null as cheers,
-        to_regclass('public.blocks') is not null as blocks`
+        to_regclass('public.blocks') is not null as blocks,
+        to_regclass('public.user_data') is not null as user_data`
     const r = rows[0]
     return {
       photo: r.photo,
@@ -169,6 +187,7 @@ export function sqlSocialDb(sql: SqlTag): SocialDb {
       cheers: r.cheers,
       blocks: r.blocks,
       deviceUser: r.device_user,
+      userData: r.user_data,
     }
   }
 
@@ -450,11 +469,41 @@ export function sqlSocialDb(sql: SqlTag): SocialDb {
       await sql`delete from subscriptions where endpoint = ${endpoint}`
     },
 
+    getUserData: (userId) =>
+      run(async (s) => {
+        if (!s.userData) return null // まだテーブルがなければ、何も保存していないのと同じ
+        const rows = await sql`select data, rev, updated_at from user_data where user_id = ${userId}`
+        const r = rows[0]
+        return r
+          ? { data: r.data, rev: r.rev as number, updatedAt: new Date(r.updated_at).getTime() }
+          : null
+      }),
+
+    saveUserData: (userId, data, baseRev) =>
+      run(async (s) => {
+        if (!s.userData) throw new NotReadyError('user_data')
+        const json = JSON.stringify(data)
+        // baseRev が 0 なら、まだ行がないときだけ作る。ほかは rev が同じときだけ置き換える
+        const rows =
+          baseRev === 0
+            ? await sql`
+                insert into user_data (user_id, data, rev, updated_at)
+                values (${userId}, ${json}::jsonb, 1, now())
+                on conflict (user_id) do nothing
+                returning rev`
+            : await sql`
+                update user_data set data = ${json}::jsonb, rev = rev + 1, updated_at = now()
+                where user_id = ${userId} and rev = ${baseRev}
+                returning rev`
+        return (rows[0]?.rev as number | undefined) ?? null
+      }),
+
     deleteUserData: (userId) =>
       run(async (s) => {
         // profiles を消すと、フレンド・申請・応援・進み具合・ブロックも on delete cascade で消える
         await sql.transaction([
           sql`delete from profiles where user_id = ${userId}`,
+          ...(s.userData ? [sql`delete from user_data where user_id = ${userId}`] : []),
           ...(s.deviceUser
             ? [sql`update devices set user_id = null where user_id = ${userId}`]
             : []),

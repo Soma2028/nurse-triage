@@ -5,12 +5,13 @@
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
-import type { SocialDeps } from './account.js'
+import { deleteAccount, type SocialDeps } from './account.js'
 import { getFriends, postFriends } from './friends.js'
 import { pgliteSql } from './pgliteSql.js'
 import { getProfile, putProfile } from './profile.js'
 import { patchShare, putProgress } from './progress.js'
 import { NotReadyError, sqlSocialDb } from './socialDb.js'
+import { getData, putData } from './userData.js'
 
 const migration = (name: string) =>
   readFileSync(new URL(`../../migrations/${name}`, import.meta.url), 'utf8')
@@ -20,6 +21,7 @@ const ALL = [
   '003_blocks.sql',
   '004_rate_limits.sql',
   '005_profile_photo.sql',
+  '007_user_data.sql',
 ]
 const JPEG = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]).toString('base64')}`
 
@@ -146,5 +148,35 @@ describe('SQL（新しい SQL をまだ実行していないとき）', () => {
     await pg.exec(migration('003_blocks.sql'))
     expect((await postFriends('tb', { action: 'block', userId: 'user_a' }, deps)).status).toBe(200)
     expect((await friends('tb')).blocked.map((p) => p.nickname)).toEqual(['あおい'])
+  })
+})
+
+describe('SQL（課題・予定・せっていの保存）', () => {
+  const data = { tasks: [{ id: 't1', title: '関連図' }], schedule: { '2026-12-01': 'practice' } }
+
+  it('置く・読む・rev がちがえば断る・退会で消える', async () => {
+    const { deps, profile } = await setup(ALL)
+    expect((await getData('ta', deps)).body).toEqual({ data: null, rev: 0, updatedAt: null })
+    expect((await putData('ta', { data, baseRev: 0 }, deps)).body).toEqual({ rev: 1 })
+    expect((await putData('ta', { data, baseRev: 0 }, deps)).status).toBe(409)
+    expect((await putData('ta', { data: { tasks: [] }, baseRev: 1 }, deps)).body).toEqual({
+      rev: 2,
+    })
+    expect((await putData('ta', { data, baseRev: 1 }, deps)).status).toBe(409)
+    expect((await getData('ta', deps)).body).toMatchObject({ data: { tasks: [] }, rev: 2 })
+    expect((await getData('tb', deps)).body).toMatchObject({ data: null })
+    // プロフィールがなくても置ける。退会すると消える
+    await profile('ta', 'あおい')
+    await deleteAccount('ta', deps)
+    expect((await getData('ta', deps)).body).toMatchObject({ data: null, rev: 0 })
+  })
+
+  it('テーブル（007）がなくても読める（空として）。置くのは断る。あとで作ればすぐ使える', async () => {
+    const { pg, deps } = await setup(ALL.filter((f) => f !== '007_user_data.sql'))
+    expect((await getData('ta', deps)).body).toMatchObject({ data: null, rev: 0 })
+    await expect(deleteAccount('ta', deps)).resolves.toMatchObject({ status: 200 })
+    await expect(putData('ta', { data, baseRev: 0 }, deps)).rejects.toThrow(NotReadyError)
+    await pg.exec(migration('007_user_data.sql'))
+    expect((await putData('ta', { data, baseRev: 0 }, deps)).body).toEqual({ rev: 1 })
   })
 })

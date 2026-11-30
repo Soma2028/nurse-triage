@@ -19,6 +19,7 @@ export function fakeSocial(tokens: Record<string, string> = { good: 'user_1' }) 
   const devices = new Map<string, { secretHash: string; userId: string | null }>()
   const subs = new Map<string, PushTarget & { deviceId: string }>()
   const calls: string[] = []
+  const userData = new Map<string, { data: unknown; rev: number; updatedAt: number }>()
 
   const person = (userId: string): Person => {
     const { nickname, icon, grade, bio, photo } = profiles.get(userId)!
@@ -46,6 +47,7 @@ export function fakeSocial(tokens: Record<string, string> = { good: 'user_1' }) 
     deleteUserData: vi.fn(async (userId: string) => {
       calls.push(`db:${userId}`)
       profiles.delete(userId)
+      userData.delete(userId)
     }),
     findUserByCode: async (code) =>
       [...profiles].find(([, p]) => p.friendCode === code)?.[0] ?? null,
@@ -136,6 +138,13 @@ export function fakeSocial(tokens: Record<string, string> = { good: 'user_1' }) 
     deleteSubscriptionByEndpoint: async (endpoint) => {
       subs.delete(endpoint)
     },
+    getUserData: async (userId) => userData.get(userId) ?? null,
+    saveUserData: async (userId, data, baseRev) => {
+      const rev = userData.get(userId)?.rev ?? 0
+      if (rev !== baseRev) return null
+      userData.set(userId, { data, rev: rev + 1, updatedAt: clock.now })
+      return rev + 1
+    },
     setFriendCode: async (userId, code) => {
       if ([...profiles].some(([id, p]) => id !== userId && p.friendCode === code)) return false
       profiles.set(userId, { ...profiles.get(userId)!, friendCode: code })
@@ -151,5 +160,17 @@ export function fakeSocial(tokens: Record<string, string> = { good: 'user_1' }) 
       }),
     },
   }
-  return { deps, db, profiles, friendships, progress, cheers, clock, devices, subs, calls }
+  return {
+    deps,
+    db,
+    profiles,
+    friendships,
+    progress,
+    cheers,
+    clock,
+    devices,
+    subs,
+    calls,
+    userData,
+  }
 }

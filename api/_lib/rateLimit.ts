@@ -22,6 +22,8 @@ export const LIMITS = {
   device: { max: 30, windowSec: 3600 },
   /** 通知の登録（ログインがないので、接続元ごと） */
   subscribe: { max: 20, windowSec: 3600 },
+  /** 課題・予定・せっていの保存（読む・置く） */
+  data: { max: 600, windowSec: 3600 },
   /** 課題の同期（接続元ごと） */
   sync: { max: 600, windowSec: 3600 },
 } as const
