@@ -116,3 +116,66 @@ export function clampView(view: View, page: { width: number; height: number }): 
   const minY = page.height - page.height * scale
   return { scale, x: clamp(view.x, minX, 0), y: clamp(view.y, minY, 0) }
 }
+
+/** 帯の端の取っ手（左・右・上・下） */
+export type Edge = 'l' | 'r' | 't' | 'b'
+
+/** 取っ手の位置（ページの 0〜1）。左右は縦のまん中、上下は横のまん中 */
+export function handlePoints(m: Mask): Record<Edge, Point> {
+  return {
+    l: { x: m.x, y: m.y + m.h / 2 },
+    r: { x: m.x + m.w, y: m.y + m.h / 2 },
+    t: { x: m.x + m.w / 2, y: m.y },
+    b: { x: m.x + m.w / 2, y: m.y + m.h },
+  }
+}
+
+/**
+ * 指の位置（画面の座標）に近い取っ手。rect は見えているページの四角（拡大していても、取っ手は指の大きさで探す）。
+ * radius は画面の px（押せる範囲 44px の半分）
+ */
+export function handleAt(m: Mask, rect: Rect, p: Point, radius = 22): Edge | null {
+  let best: Edge | null = null
+  let bestD = radius
+  const points = handlePoints(m)
+  for (const edge of visibleEdges(m, rect)) {
+    const h = points[edge]
+    const d = Math.hypot(rect.left + h.x * rect.width - p.x, rect.top + h.y * rect.height - p.y)
+    if (d <= bestD) {
+      best = edge
+      bestD = d
+    }
+  }
+  return best
+}
+
+/** 上下の取っ手を出す、帯の見えている幅（これより短い帯は左右だけ。取っ手どうしが重なって帯が隠れないように） */
+const TB_MIN_WIDTH = 72
+
+/** 出す取っ手。rect は見えているページの四角 */
+export function visibleEdges(m: Mask, rect: Rect): Edge[] {
+  return m.w * rect.width >= TB_MIN_WIDTH ? ['l', 'r', 't', 'b'] : ['l', 'r']
+}
+
+/** 帯のいちばん小さい幅・高さ（ページに対する割合） */
+const MIN_SIZE = 0.01
+
+/** 取っ手を p（ページの 0〜1）まで動かした帯。反対の端は動かさず、小さくなりすぎないようにする */
+export function resizeMask(m: Mask, edge: Edge, p: Point): Mask {
+  const right = m.x + m.w
+  const bottom = m.y + m.h
+  switch (edge) {
+    case 'l': {
+      const x = clamp(p.x, 0, right - MIN_SIZE)
+      return { ...m, x, w: right - x }
+    }
+    case 'r':
+      return { ...m, w: clamp(p.x, m.x + MIN_SIZE, 1) - m.x }
+    case 't': {
+      const y = clamp(p.y, 0, bottom - MIN_SIZE)
+      return { ...m, y, h: bottom - y }
+    }
+    case 'b':
+      return { ...m, h: clamp(p.y, m.y + MIN_SIZE, 1) - m.y }
+  }
+}

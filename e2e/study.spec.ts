@@ -90,24 +90,50 @@ test('スライド：写真を読み込み、なぞって帯を描き、押す�
   await expect(page.getByText('1 / 2')).toBeVisible()
   await expect(page.getByRole('img', { name: '1ページ目' })).toBeVisible()
 
-  // 隠すモードで、横になぞって帯を描く
+  // 隠すモードで、横になぞって帯を描く（「自動」で文字の行に合わせる）
   await page.getByRole('radio', { name: '隠すところを決める' }).tap()
+  await expect(page.getByRole('radio', { name: '自動' })).toHaveAttribute('aria-checked', 'true')
   const box = (await page.getByTestId('slide-page').boundingBox())!
   const y = box.y + box.height * 0.5
-  await page.mouse.move(box.x + box.width * 0.1, y)
-  await page.mouse.down()
-  await page.mouse.move(box.x + box.width * 0.3, y, { steps: 5 })
-  await page.mouse.move(box.x + box.width * 0.6, y, { steps: 5 })
-  await page.mouse.up()
+  const draw = async (x0: number, x1: number) => {
+    await page.mouse.move(box.x + box.width * x0, y)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width * ((x0 + x1) / 2), y, { steps: 5 })
+    await page.mouse.move(box.x + box.width * x1, y, { steps: 5 })
+    await page.mouse.up()
+  }
+  /** 帯の位置（ページに対する 0〜1） */
+  const band = async () => {
+    const b = (await page.getByTestId('slide-mask').boundingBox())!
+    return {
+      top: (b.y - box.y) / box.height,
+      bottom: (b.y + b.height - box.y) / box.height,
+      right: (b.x + b.width - box.x) / box.width,
+    }
+  }
+  // 文字（「肺胞でガス交換」。上端 0.42・下端 0.51 ぐらい、右端 0.43 ぐらい）の上を、文字の外（0.6）までなぞる
+  await draw(0.1, 0.6)
   await expect(page.getByTestId('slide-mask')).toHaveCount(1)
+  const fitted = await band()
+  expect(fitted.top).toBeLessThan(0.43)
+  expect(fitted.bottom).toBeGreaterThan(0.5)
+  expect(fitted.bottom - fitted.top).toBeLessThan(0.16)
+  expect(fitted.right).toBeLessThan(0.5) // 文字のない所までは伸ばさない
 
-  // 1つ戻すと消え、もう一度描く
+  // 描いた帯は選ばれていて、右の取っ手をつまんで伸ばせる
+  const handle = (await page.getByTestId('slide-handle-r').boundingBox())!
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width * 0.7, handle.y + handle.height / 2, { steps: 5 })
+  await page.mouse.up()
+  expect((await band()).right).toBeGreaterThan(0.65)
+
+  // 1つ戻すと、伸ばす前に戻る。もう1つ戻すと消える
+  await page.getByRole('button', { name: '1つ戻す' }).tap()
+  expect((await band()).right).toBeLessThan(0.5)
   await page.getByRole('button', { name: '1つ戻す' }).tap()
   await expect(page.getByTestId('slide-mask')).toHaveCount(0)
-  await page.mouse.move(box.x + box.width * 0.1, y)
-  await page.mouse.down()
-  await page.mouse.move(box.x + box.width * 0.6, y, { steps: 8 })
-  await page.mouse.up()
+  await draw(0.1, 0.6)
   await expect(page.getByTestId('slide-mask')).toHaveCount(1)
 
   // 覚えるモード：帯を押すと見え、もう一度押すと隠れる

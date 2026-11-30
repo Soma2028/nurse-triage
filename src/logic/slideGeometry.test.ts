@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   clampView,
+  handleAt,
+  resizeMask,
+  visibleEdges,
   maskAt,
   NO_ZOOM,
   pan,
@@ -114,5 +117,48 @@ describe('2本指の拡大・移動', () => {
       x: -130,
       y: -80,
     })
+  })
+})
+
+describe('帯の端をつまんで直す', () => {
+  const m = { id: 'm', x: 0.2, y: 0.4, w: 0.4, h: 0.1 }
+  const rect = { left: 0, top: 0, width: 1000, height: 500 }
+
+  it('指の近くの取っ手を見つける（拡大していても、見えている位置で）', () => {
+    // 右の取っ手は (600, 225)
+    expect(handleAt(m, rect, { x: 610, y: 230 })).toBe('r')
+    expect(handleAt(m, rect, { x: 200, y: 225 })).toBe('l')
+    expect(handleAt(m, rect, { x: 400, y: 200 })).toBe('t')
+    expect(handleAt(m, rect, { x: 400, y: 252 })).toBe('b')
+    expect(handleAt(m, rect, { x: 400, y: 225 })).toBeNull() // 帯のまん中は取っ手ではない
+    // 2倍に拡大して左に 500px ずらすと、右の取っ手は (700, 450)
+    expect(handleAt(m, { left: -500, top: 0, width: 2000, height: 1000 }, { x: 700, y: 450 })).toBe(
+      'r',
+    )
+  })
+
+  it('短い帯では、上下の取っ手は出さない（左右だけ）', () => {
+    const short = { id: 's', x: 0.5, y: 0.4, w: 0.05, h: 0.1 } // 見えている幅 50px
+    expect(visibleEdges(short, rect)).toEqual(['l', 'r'])
+    expect(handleAt(short, rect, { x: 525, y: 200 })).toBeNull()
+    expect(visibleEdges(m, rect)).toEqual(['l', 'r', 't', 'b'])
+  })
+
+  it('取っ手を動かすと、その端だけ動く', () => {
+    expect(resizeMask(m, 'r', { x: 0.7, y: 0 })).toMatchObject({ x: 0.2, w: expect.closeTo(0.5) })
+    expect(resizeMask(m, 'l', { x: 0.1, y: 0 })).toMatchObject({ x: 0.1, w: expect.closeTo(0.5) })
+    expect(resizeMask(m, 't', { x: 0, y: 0.35 })).toMatchObject({
+      y: 0.35,
+      h: expect.closeTo(0.15),
+    })
+    expect(resizeMask(m, 'b', { x: 0, y: 0.6 })).toMatchObject({ y: 0.4, h: expect.closeTo(0.2) })
+  })
+
+  it('反対の端を越えたり、小さくなりすぎたりしない', () => {
+    const r = resizeMask(m, 'l', { x: 0.9, y: 0 })
+    expect(r.x + r.w).toBeCloseTo(0.6)
+    expect(r.w).toBeCloseTo(0.01)
+    const b = resizeMask(m, 'b', { x: 0, y: 0.1 })
+    expect(b.h).toBeCloseTo(0.01)
   })
 })

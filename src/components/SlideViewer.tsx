@@ -1,17 +1,24 @@
-import { ChevronLeft, ChevronRight, Undo2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Trash2, Undo2 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import {
   clampView,
+  handleAt,
+  handlePoints,
   maskAt,
+  visibleEdges,
   NO_ZOOM,
   pan,
   pinch,
+  resizeMask,
   strokeToMask,
   toFraction,
+  type Edge,
   type Point,
   type Thickness,
   type View,
 } from '../logic/slideGeometry'
+import { fitToText } from '../logic/textFit'
+import { getPixels } from '../store/slidePixels'
 import { saveSet, useImageUrl } from '../store/slides'
 import type { Mask, SlideSet } from '../types'
 import { ScreenLayout } from './ScreenLayout'
@@ -36,6 +43,8 @@ type Gesture =
   | { kind: 'none' }
   | { kind: 'pinch'; view: View; a: Point; b: Point }
   | { kind: 'draw'; start: Point; moved: boolean; points: Point[]; hit: Mask | null }
+  /** 選んだ帯の端の取っ手を動かしている */
+  | { kind: 'resize'; edge: Edge; orig: Mask; current: Mask }
   | {
       kind: 'touch'
       start: Point
@@ -49,12 +58,16 @@ type Gesture =
 /**
  * スライドのビューア（赤シート）。1ページずつ、左右になぞる・‹ › でページを移る。2本指で拡大・移動。
  * 覚えるモード：帯を押すとその帯だけ見える・もう一度押すと隠れる。長押ししている間だけ見える。全部見せる／隠す。
- * 隠すモード：1本指でなぞると蛍光ペンのような帯（細・中・太）。帯を押すと選んで消せる。1つ戻す。
+ * 隠すモード：1本指でなぞると蛍光ペンのような帯。「自動」では、帯を文字の行にぴったり合わせる（logic/textFit.ts）。
+ * 細・中・太を選ぶと、なぞった線のまま。帯を押すと選ばれ、端の取っ手をつまんで直せる・消せる。1つ戻す。
  */
 export function SlideViewer({ set, onBack }: { set: SlideSet; onBack: () => void }) {
   const [index, setIndex] = useState(0)
   const [mode, setMode] = useState<Mode>('learn')
-  const [thickness, setThickness] = useState<Thickness>('mid')
+  /** 'auto' は文字の行に合わせる（文字が見つからなければ「中」） */
+  const [thickness, setThickness] = useState<Thickness | 'auto'>('auto')
+  /** 取っ手を動かしている間の帯（離したら保存する） */
+  const [resizing, setResizing] = useState<Mask | null>(null)
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set())
   const [peek, setPeek] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
@@ -65,6 +78,15 @@ export function SlideViewer({ set, onBack }: { set: SlideSet; onBack: () => void
 
   const page = set.pages[Math.min(index, set.pages.length - 1)]
   const url = useImageUrl(page?.id)
+  // 文字に合わせるのは、指を離したあと（画素を読む間）なので、そのときのいちばん新しい束を使う
+  const setRef = useRef(set)
+  useEffect(() => {
+    setRef.current = set
+  })
+  // 隠すモードでは、ページの画素を先に読んでおく（指を離したらすぐ合わせられるように）
+  useEffect(() => {
+    if (mode === 'hide' && page) void getPixels(page.id)
+  }, [mode, page])
 
   // ページを置く枠の大きさと、その中に収めたページの大きさ
   const stageRef = useRef<HTMLDivElement>(null)
@@ -95,12 +117,15 @@ export function SlideViewer({ set, onBack }: { set: SlideSet; onBack: () => void
     setDraft(null)
   }
 
-  const updateMasks = (masks: Mask[]) => {
-    if (!page) return
-    setHistory((h) => [...h, page.masks])
+  /** そのページの帯を変える（変える前を「1つ戻す」に積む） */
+  const updateMasks = (pageId: string, f: (masks: Mask[]) => Mask[]) => {
+    const latest = setRef.current
+    const target = latest.pages.find((p) => p.id === pageId)
+    if (!target) return
+    setHistory((h) => [...h, target.masks])
     void saveSet({
-      ...set,
-      pages: set.pages.map((p) => (p.id === page.id ? { ...p, masks } : p)),
+      ...latest,
+      pages: latest.pages.map((p) => (p.id === pageId ? { ...p, masks: f(p.masks) } : p)),
     })
   }
   const undo = () => {
@@ -143,10 +168,11 @@ export function SlideViewer({ set, onBack }: { set: SlideSet; onBack: () => void
     pointers.current.set(e.pointerId, p)
 
     if (pointers.current.size === 2) {
-      // 2本目の指：描いている途中・長押しはやめて、拡大・移動にする
+      // 2本目の指：描いている途中・長押し・取っ手はやめて、拡大・移動にする
       clearTimer()
       setDraft(null)
       setPeek(null)
+      setResizing(null)
       const [a, b] = [...pointers.current.values()].map(local)
       gesture.current = { kind: 'pinch', view, a, b }
       return
@@ -156,6 +182,14 @@ export function SlideViewer({ set, onBack }: { set: SlideSet; onBack: () => void
     const f = frac(p)
     const hit = maskAt(page.masks, f)
     if (mode === 'hide') {
+      // 選んでいる帯の取っ手をつまんだ
+      const sel = page.masks.find((m) => m.id === selected)
+      const edge = sel ? handleAt(sel, pageRef.current.getBoundingClientRect(), p) : null
+      if (sel && edge) {
+        gesture.current = { kind: 'resize', edge, orig: sel, current: sel }
+        setResizing(sel)
+        return
+      }
       gesture.current = { kind: 'draw', start: p, moved: false, points: [f], hit }
       return
     }
@@ -187,6 +221,11 @@ export function SlideViewer({ set, onBack }: { set: SlideSet; onBack: () => void
     if (g.kind === 'pinch' && pointers.current.size >= 2) {
       const [a, b] = [...pointers.current.values()].map(local)
       setView(clampView(pinch(g, a, b), { width: pw, height: ph }))
+      return
+    }
+    if (g.kind === 'resize') {
+      g.current = resizeMask(g.orig, g.edge, frac(p))
+      setResizing(g.current)
       return
     }
     if (g.kind === 'draw') {
@@ -224,18 +263,23 @@ export function SlideViewer({ set, onBack }: { set: SlideSet; onBack: () => void
       clearTimer()
       setDraft(null)
       setPeek(null)
+      setResizing(null)
       return
     }
 
+    if (g.kind === 'resize') {
+      setResizing(null)
+      const changed = g.current
+      if (changed !== g.orig) {
+        updateMasks(page.id, (masks) => masks.map((m) => (m.id === changed.id ? changed : m)))
+      }
+      return
+    }
     if (g.kind === 'draw') {
-      setDraft(null)
       if (g.moved) {
-        const m = strokeToMask(g.points, thickness, aspect, crypto.randomUUID())
-        if (m) {
-          updateMasks([...page.masks, m])
-          setSelected(null)
-        }
+        void addBand(page.id, g.points)
       } else {
+        setDraft(null)
         setSelected(g.hit ? g.hit.id : null)
       }
       return
@@ -264,9 +308,44 @@ export function SlideViewer({ set, onBack }: { set: SlideSet; onBack: () => void
     }
   }
 
+  /** なぞった線から帯を作って足す。「自動」なら文字の行に合わせる（文字がなければ、なぞった線のまま「中」） */
+  const addBand = async (pageId: string, points: Point[]) => {
+    const fallback = strokeToMask(
+      points,
+      thickness === 'auto' ? 'mid' : thickness,
+      aspect,
+      crypto.randomUUID(),
+    )
+    let mask = fallback
+    if (thickness === 'auto' && fallback) {
+      const pixels = await getPixels(pageId)
+      const xs = points.map((q) => q.x)
+      const ys = points.map((q) => q.y)
+      const fit = pixels
+        ? fitToText(pixels, {
+            x0: Math.min(...xs),
+            x1: Math.max(...xs),
+            y0: Math.min(...ys),
+            y1: Math.max(...ys),
+          })
+        : null
+      if (fit) mask = { id: fallback.id, ...fit }
+    }
+    setDraft(null)
+    if (!mask) return
+    const added = mask
+    updateMasks(pageId, (masks) => [...masks, added])
+    // 描いたらすぐ選んで、取っ手で直せるようにする
+    setSelected(added.id)
+  }
+
   if (!page) return null
   const allShown = page.masks.length > 0 && page.masks.every((m) => revealed.has(m.id))
-  const draftMask = draft ? strokeToMask(draft, thickness, aspect, 'draft') : null
+  const draftMask = draft
+    ? strokeToMask(draft, thickness === 'auto' ? 'mid' : thickness, aspect, 'draft')
+    : null
+  const selectedMask =
+    mode === 'hide' ? (resizing ?? page.masks.find((m) => m.id === selected) ?? null) : null
 
   return (
     <ScreenLayout
@@ -316,7 +395,8 @@ export function SlideViewer({ set, onBack }: { set: SlideSet; onBack: () => void
             {url && (
               <img src={url} alt={`${index + 1}ページ目`} className="size-full" draggable={false} />
             )}
-            {page.masks.map((m) => {
+            {page.masks.map((stored) => {
+              const m = resizing && resizing.id === stored.id ? resizing : stored
               const open = mode === 'learn' && (revealed.has(m.id) || peek === m.id)
               return (
                 <div
@@ -339,6 +419,29 @@ export function SlideViewer({ set, onBack }: { set: SlideSet; onBack: () => void
                 />
               )
             })}
+            {/* 選んだ帯の端の取っ手（拡大しても指で押せる大きさのまま） */}
+            {selectedMask &&
+              visibleEdges(selectedMask, {
+                left: 0,
+                top: 0,
+                width: pw * view.scale,
+                height: ph * view.scale,
+              }).map((edge) => {
+                const h = handlePoints(selectedMask)[edge]
+                return (
+                  <span
+                    key={edge}
+                    data-testid={`slide-handle-${edge}`}
+                    aria-hidden
+                    className="absolute size-4 rounded-full border-2 border-primary bg-surface shadow"
+                    style={{
+                      left: `${h.x * 100}%`,
+                      top: `${h.y * 100}%`,
+                      transform: `translate(-50%, -50%) scale(${1 / view.scale})`,
+                    }}
+                  />
+                )
+              })}
             {draftMask && (
               <div
                 className="absolute rounded-sm bg-sheet/50"
@@ -379,35 +482,39 @@ export function SlideViewer({ set, onBack }: { set: SlideSet; onBack: () => void
                 label="帯の太さ"
                 value={thickness}
                 onChange={setThickness}
-                className="w-40"
+                className="w-52 shrink-0"
                 options={[
+                  { value: 'auto', label: '自動' },
                   { value: 'thin', label: '細' },
                   { value: 'mid', label: '中' },
                   { value: 'thick', label: '太' },
                 ]}
               />
-              {selected ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    updateMasks(page.masks.filter((m) => m.id !== selected))
-                    setSelected(null)
-                  }}
-                  className={`${toolBtn} text-danger`}
-                >
-                  消す
-                </button>
-              ) : (
+              <div className="flex items-center gap-2">
+                {selected && (
+                  <button
+                    type="button"
+                    aria-label="選んだ帯を消す"
+                    onClick={() => {
+                      const id = selected
+                      updateMasks(page.id, (masks) => masks.filter((m) => m.id !== id))
+                      setSelected(null)
+                    }}
+                    className={`${toolBtn} w-11 px-0 text-danger`}
+                  >
+                    <Trash2 aria-hidden className="size-5" />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={undo}
                   disabled={history.length === 0}
-                  className={toolBtn}
+                  aria-label="1つ戻す"
+                  className={`${toolBtn} w-11 px-0`}
                 >
-                  <Undo2 aria-hidden className="size-4" />
-                  1つ戻す
+                  <Undo2 aria-hidden className="size-5" />
                 </button>
-              )}
+              </div>
             </>
           )}
         </div>

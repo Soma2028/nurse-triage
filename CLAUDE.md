@@ -97,6 +97,7 @@
 - 一問一答は `nurse-triage-v1` の `decks`（ログイン中は `DataSync` でサーバーにも）。問題は自分で入力する（AI で作らない。ユーザーが選んだ）
 - スライドは IndexedDB（`store/slides.ts`）だけ。サーバーには送らない（`/api/data` は 1MB まで）。画像は ArrayBuffer で置く（WebKit のプライベートブラウズ・Playwright では Blob を置けない）。ヘルプに「アプリを消すとスライドも消える」
 - PDF は pdf.js（`utils/pdf.ts`。PDF を選んだときだけ読み込む別のファイル）。pdf.js 6 は eval を使わない（`isEvalSupported` はなくなった）ので CSP に unsafe-eval は要らない。日本語の文字の対応表・標準のフォントは `vite.config.ts` の `pdfjsAssets` が `/pdfjs/` に出す。画像は `blob:` の URL で出すので CSP の `img-src` に `blob:` がある
+- 帯は「自動」（はじめ）だと文字の行に合わせる（`logic/textFit.ts`。画素は `store/slidePixels.ts` が長い辺 1000px で読み、2ページ分だけ覚える）。選んだ帯は端の取っ手で直せる（ユーザーが「赤シートの作り方がやりづらい」と言ったので足した）
 - ビューアの指の計算は `logic/slideGeometry.ts`（純粋な関数でテスト）。帯の位置はページに対する 0〜1。2本指の拡大・長押しは Playwright で確かめにくいので、実機で確かめる。e2e は `e2e/study.spec.ts`（PDF は `e2e/slides.pdf`）
 
 ## 時間割（作ったが、いまは隠している）
