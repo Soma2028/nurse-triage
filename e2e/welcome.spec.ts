@@ -1,7 +1,17 @@
 import { expect, test } from '@playwright/test'
 
-// はじめて開いたときの状態（何も保存されていない）
-test.use({ storageState: { cookies: [], origins: [] } })
+// はじめて開いたときの状態（ホーム画面に追加の案内は済ませた。ほかは何も保存されていない）
+test.use({
+  storageState: {
+    cookies: [],
+    origins: [
+      {
+        origin: 'http://localhost:5174',
+        localStorage: [{ name: 'nurse-triage-browser', value: '1' }],
+      },
+    ],
+  },
+})
 
 test('初めて開くと、はじめの画面が出て、ゲストではじめられる', async ({ page }) => {
   await page.goto('/')
