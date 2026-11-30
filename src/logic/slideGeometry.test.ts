@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  badgePoint,
   clampView,
+  onBadge,
   handleAt,
   resizeMask,
   visibleEdges,
@@ -160,5 +162,21 @@ describe('帯の端をつまんで直す', () => {
     expect(r.w).toBeCloseTo(0.01)
     const b = resizeMask(m, 'b', { x: 0, y: 0.1 })
     expect(b.h).toBeCloseTo(0.01)
+  })
+})
+
+describe('選んだ帯を消す「×」', () => {
+  const rect = { left: 0, top: 0, width: 1000, height: 500 }
+
+  it('帯の右上の少し上に出し、押せる', () => {
+    const m = { id: 'm', x: 0.2, y: 0.4, w: 0.4, h: 0.1 } // 右上は (600, 200)
+    expect(badgePoint(m, rect)).toEqual({ x: expect.closeTo(600), y: expect.closeTo(180) })
+    expect(onBadge(m, rect, { x: 605, y: 185 })).toBe(true)
+    expect(onBadge(m, rect, { x: 400, y: 225 })).toBe(false)
+  })
+
+  it('ページの上の端の帯なら、帯の下に出す', () => {
+    const m = { id: 'm', x: 0.2, y: 0.01, w: 0.4, h: 0.1 } // 上端 5px・下端 55px
+    expect(badgePoint(m, rect)).toEqual({ x: expect.closeTo(600), y: expect.closeTo(75) })
   })
 })

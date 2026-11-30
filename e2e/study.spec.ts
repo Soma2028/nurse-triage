@@ -91,8 +91,8 @@ test('スライド：写真を読み込み、なぞって帯を描き、押す�
   await expect(page.getByRole('img', { name: '1ページ目' })).toBeVisible()
 
   // 隠すモードで、横になぞって帯を描く（「自動」で文字の行に合わせる）
-  await page.getByRole('radio', { name: '隠すところを決める' }).tap()
-  await expect(page.getByRole('radio', { name: '自動' })).toHaveAttribute('aria-checked', 'true')
+  await page.getByRole('button', { name: '帯を描く' }).tap()
+  await expect(page.getByRole('button', { name: '帯の太さ：自動' })).toBeVisible()
   const box = (await page.getByTestId('slide-page').boundingBox())!
   const y = box.y + box.height * 0.5
   const draw = async (x0: number, x1: number) => {
@@ -136,8 +136,20 @@ test('スライド：写真を読み込み、なぞって帯を描き、押す�
   await draw(0.1, 0.6)
   await expect(page.getByTestId('slide-mask')).toHaveCount(1)
 
+  // 選んだ帯の「×」で消せる（1つ戻すで戻る）
+  const del = (await page.getByTestId('slide-mask-delete').boundingBox())!
+  await page.mouse.click(del.x + del.width / 2, del.y + del.height / 2)
+  await expect(page.getByTestId('slide-mask')).toHaveCount(0)
+  await page.getByRole('button', { name: '1つ戻す' }).tap()
+  await expect(page.getByTestId('slide-mask')).toHaveCount(1)
+
+  // 太さはシートで選ぶ
+  await page.getByRole('button', { name: '帯の太さ：自動' }).tap()
+  await page.getByRole('dialog', { name: '帯の太さ' }).getByRole('radio', { name: '太' }).tap()
+  await expect(page.getByRole('button', { name: '帯の太さ：太' })).toBeVisible()
+
   // 覚えるモード：帯を押すと見え、もう一度押すと隠れる
-  await page.getByRole('radio', { name: '覚える' }).tap()
+  await page.getByRole('button', { name: '完了' }).tap()
   const mask = page.getByTestId('slide-mask')
   await expect(mask).not.toHaveAttribute('data-open')
   await page.mouse.click(box.x + box.width * 0.35, y)

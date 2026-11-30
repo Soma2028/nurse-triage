@@ -1,11 +1,24 @@
-import { ChevronLeft, ChevronRight, Maximize2, Minimize2, Trash2, Undo2 } from 'lucide-react'
+import {
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  EyeOff,
+  Highlighter,
+  Maximize2,
+  Minimize2,
+  Pencil,
+  Undo2,
+  X,
+} from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import {
+  badgePoint,
   clampView,
   handleAt,
   handlePoints,
   maskAt,
+  onBadge,
   visibleEdges,
   NO_ZOOM,
   pan,
@@ -24,6 +37,7 @@ import { saveSet, useImageUrl } from '../store/slides'
 import type { Mask, SlideSet } from '../types'
 import { ScreenLayout } from './ScreenLayout'
 import { Segmented } from './Segmented'
+import { Sheet } from './Sheet'
 
 type Mode = 'learn' | 'hide'
 
@@ -35,9 +49,15 @@ const LONG_PRESS_MS = 350
 const SWIPE = 60
 
 const toolBtn =
-  'inline-flex min-h-11 items-center justify-center gap-1 rounded-full border border-line bg-surface px-4 text-sm font-bold text-ink transition hover:bg-paper disabled:opacity-40'
+  'inline-flex min-h-11 shrink-0 items-center justify-center gap-1 rounded-full border border-line bg-surface px-3 text-sm font-bold whitespace-nowrap text-ink transition hover:bg-paper disabled:opacity-40'
+/** 白い丸の、アイコンだけのボタン（44px） */
+const toolIconBtn =
+  'inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-ink transition hover:bg-paper disabled:opacity-40'
+/** 紺の丸いボタン（隠すモードの「完了」） */
+const primaryPill =
+  'inline-flex min-h-11 shrink-0 items-center justify-center rounded-full bg-primary px-4 text-sm font-bold whitespace-nowrap text-on-primary transition hover:bg-primary-strong'
 const iconBtn =
-  'inline-flex size-11 items-center justify-center rounded-full text-ink transition hover:bg-surface disabled:opacity-30'
+  'inline-flex size-11 shrink-0 items-center justify-center rounded-full text-ink transition hover:bg-surface disabled:opacity-30'
 
 /** いまの指の動き（描き直しのたびに作り直さないよう ref に置く） */
 type Gesture =
@@ -71,6 +91,13 @@ export function SlideViewer({ set, onBack }: { set: SlideSet; onBack: () => void
   const [resizing, setResizing] = useState<Mask | null>(null)
   /** 大きく見る：見出し・タブ・道具と左右の余白を隠して、スライドを画面いっぱいに出す */
   const [full, setFull] = useState(false)
+  const [thicknessOpen, setThicknessOpen] = useState(false)
+  /** 覚える ⇄ 帯を描く（「帯を描く」「完了」のボタン） */
+  const changeMode = (m: Mode) => {
+    setMode(m)
+    setSelected(null)
+    setPeek(null)
+  }
   useEffect(() => {
     if (!full) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setFull(false)
@@ -192,9 +219,18 @@ export function SlideViewer({ set, onBack }: { set: SlideSet; onBack: () => void
     const f = frac(p)
     const hit = maskAt(page.masks, f)
     if (mode === 'hide') {
-      // 選んでいる帯の取っ手をつまんだ
       const sel = page.masks.find((m) => m.id === selected)
-      const edge = sel ? handleAt(sel, pageRef.current.getBoundingClientRect(), p) : null
+      const rect = pageRef.current.getBoundingClientRect()
+      // 選んでいる帯の「×」を押した：消す
+      if (sel && onBadge(sel, rect, p)) {
+        gesture.current = { kind: 'none' }
+        pointers.current.delete(e.pointerId)
+        updateMasks(page.id, (masks) => masks.filter((m) => m.id !== sel.id))
+        setSelected(null)
+        return
+      }
+      // 選んでいる帯の取っ手をつまんだ
+      const edge = sel ? handleAt(sel, rect, p) : null
       if (sel && edge) {
         gesture.current = { kind: 'resize', edge, orig: sel, current: sel }
         setResizing(sel)
@@ -357,6 +393,15 @@ export function SlideViewer({ set, onBack }: { set: SlideSet; onBack: () => void
   const selectedMask =
     mode === 'hide' ? (resizing ?? page.masks.find((m) => m.id === selected) ?? null) : null
 
+  /** 見えているページの四角（枠の中の座標。「×」の位置に使う） */
+  const pageBox = {
+    left: ox + view.x,
+    top: oy + view.y,
+    width: pw * view.scale,
+    height: ph * view.scale,
+  }
+  const badge = selectedMask ? badgePoint(selectedMask, pageBox) : null
+
   const stage = (
     <div
       ref={stageRef}
@@ -409,12 +454,7 @@ export function SlideViewer({ set, onBack }: { set: SlideSet; onBack: () => void
         })}
         {/* 選んだ帯の端の取っ手（拡大しても指で押せる大きさのまま） */}
         {selectedMask &&
-          visibleEdges(selectedMask, {
-            left: 0,
-            top: 0,
-            width: pw * view.scale,
-            height: ph * view.scale,
-          }).map((edge) => {
+          visibleEdges(selectedMask, pageBox).map((edge) => {
             const h = handlePoints(selectedMask)[edge]
             return (
               <span
@@ -442,70 +482,136 @@ export function SlideViewer({ set, onBack }: { set: SlideSet; onBack: () => void
           />
         )}
       </div>
+
+      {/* 選んだ帯を消す「×」（押すのは onPointerDown で受け取る） */}
+      {badge && (
+        <span
+          data-testid="slide-mask-delete"
+          aria-hidden
+          className="absolute inline-flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-ink text-on-primary shadow"
+          style={{ left: badge.x, top: badge.y }}
+        >
+          <X className="size-4" strokeWidth={2.5} />
+        </span>
+      )}
+
+      {/* ページ番号（スライドの下に小さく） */}
+      <span className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full border border-line bg-surface px-2 text-xs leading-5 font-bold text-ink tabular-nums">
+        {index + 1} / {set.pages.length}
+      </span>
     </div>
   )
 
-  const revealButton = (
-    <button
-      type="button"
-      disabled={page.masks.length === 0}
-      onClick={() => setRevealed(allShown ? new Set() : new Set(page.masks.map((m) => m.id)))}
-      className={toolBtn}
-    >
-      {allShown ? '全部隠す' : '全部見せる'}
-    </button>
-  )
-  const editButtons = (
-    <div className="flex items-center gap-2">
-      {selected && (
+  // ---- 下の道具の列（いつもの画面と、大きく見るで同じ） ----
+  const thicknessLabel = { auto: '自動', thin: '細', mid: '中', thick: '太' }[thickness]
+  const tools =
+    mode === 'learn' ? (
+      <>
+        <button type="button" onClick={() => changeMode('hide')} className={toolBtn}>
+          <Pencil aria-hidden className="size-4" />
+          帯を描く
+        </button>
         <button
           type="button"
-          aria-label="選んだ帯を消す"
-          onClick={() => {
-            const id = selected
-            updateMasks(page.id, (masks) => masks.filter((m) => m.id !== id))
-            setSelected(null)
-          }}
-          className={`${toolBtn} w-11 px-0 text-danger`}
+          disabled={page.masks.length === 0}
+          aria-label={allShown ? '全部隠す' : '全部見せる'}
+          onClick={() => setRevealed(allShown ? new Set() : new Set(page.masks.map((m) => m.id)))}
+          className={toolIconBtn}
         >
-          <Trash2 aria-hidden className="size-5" />
+          {allShown ? (
+            <EyeOff aria-hidden className="size-6" strokeWidth={1.75} />
+          ) : (
+            <Eye aria-hidden className="size-6" strokeWidth={1.75} />
+          )}
         </button>
-      )}
-      <button
-        type="button"
-        onClick={undo}
-        disabled={history.length === 0}
-        aria-label="1つ戻す"
-        className={`${toolBtn} w-11 px-0`}
-      >
-        <Undo2 aria-hidden className="size-5" />
-      </button>
+      </>
+    ) : (
+      <>
+        <button type="button" onClick={() => changeMode('learn')} className={primaryPill}>
+          完了
+        </button>
+        <button
+          type="button"
+          aria-label={`帯の太さ：${thicknessLabel}`}
+          onClick={() => setThicknessOpen(true)}
+          className={toolBtn}
+        >
+          <Highlighter aria-hidden className="size-4" />
+          {thicknessLabel}
+        </button>
+        <button
+          type="button"
+          onClick={undo}
+          disabled={history.length === 0}
+          aria-label="1つ戻す"
+          className={toolIconBtn}
+        >
+          <Undo2 aria-hidden className="size-6" strokeWidth={1.75} />
+        </button>
+      </>
+    )
+  const bar = (
+    <div className="flex min-h-12 items-center justify-between gap-2">
+      <div className="flex items-center gap-1">{tools}</div>
+      <div className="flex items-center">
+        <button
+          type="button"
+          aria-label="前のページ"
+          disabled={index === 0}
+          onClick={() => goTo(index - 1)}
+          className={iconBtn}
+        >
+          <ChevronLeft aria-hidden className="size-6" />
+        </button>
+        <button
+          type="button"
+          aria-label="次のページ"
+          disabled={index === set.pages.length - 1}
+          onClick={() => goTo(index + 1)}
+          className={iconBtn}
+        >
+          <ChevronRight aria-hidden className="size-6" />
+        </button>
+        <button
+          type="button"
+          aria-label={full ? '大きく見るのをやめる' : '大きく見る'}
+          onClick={() => setFull((f) => !f)}
+          className={iconBtn}
+        >
+          {full ? (
+            <Minimize2 aria-hidden className="size-5" />
+          ) : (
+            <Maximize2 aria-hidden className="size-5" />
+          )}
+        </button>
+      </div>
     </div>
   )
-  const pager = (
-    <div className="flex items-center justify-center gap-1">
-      <button
-        type="button"
-        aria-label="前のページ"
-        disabled={index === 0}
-        onClick={() => goTo(index - 1)}
-        className={iconBtn}
-      >
-        <ChevronLeft aria-hidden className="size-6" />
-      </button>
-      <span className="min-w-14 text-center text-sm font-bold text-ink tabular-nums">
-        {index + 1} / {set.pages.length}
-      </span>
-      <button
-        type="button"
-        aria-label="次のページ"
-        disabled={index === set.pages.length - 1}
-        onClick={() => goTo(index + 1)}
-        className={iconBtn}
-      >
-        <ChevronRight aria-hidden className="size-6" />
-      </button>
-    </div>
+
+  const thicknessSheet = (
+    <Sheet open={thicknessOpen} title="帯の太さ" onClose={() => setThicknessOpen(false)}>
+      <div className="flex flex-col gap-4">
+        <Segmented
+          label="帯の太さ"
+          value={thickness}
+          onChange={(t) => {
+            setThickness(t)
+            setThicknessOpen(false)
+          }}
+          options={[
+            { value: 'auto', label: '自動' },
+            { value: 'thin', label: '細' },
+            { value: 'mid', label: '中' },
+            { value: 'thick', label: '太' },
+          ]}
+        />
+        <p className="ui-text px-4 text-sm leading-6 text-ink">
+          自動は、帯を文字の行に合わせるよ。
+          <br />
+          細・中・太は、なぞった線のままだよ。
+        </p>
+      </div>
+    </Sheet>
   )
 
   if (full) {
@@ -517,92 +623,21 @@ export function SlideViewer({ set, onBack }: { set: SlideSet; onBack: () => void
         className="fixed inset-0 z-40 flex flex-col bg-paper pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[max(8px,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)]"
       >
         {stage}
-        <div className="flex min-h-12 items-center justify-between gap-2 px-2 pt-2">
-          {mode === 'learn' ? revealButton : editButtons}
-          {pager}
-          <button
-            type="button"
-            aria-label="大きく見るのをやめる"
-            onClick={() => setFull(false)}
-            className={`${toolBtn} w-11 px-0`}
-          >
-            <Minimize2 aria-hidden className="size-5" />
-          </button>
-        </div>
+        {/* スライドは幅いっぱい、道具の列だけ左右をあける */}
+        <div className="px-2 pt-2">{bar}</div>
+        {thicknessSheet}
       </div>,
       document.body,
     )
   }
 
   return (
-    <ScreenLayout
-      title={set.name}
-      onBack={onBack}
-      backLabel="スライドの一覧にもどる"
-      fill
-      sub={
-        <Segmented
-          label="モード"
-          value={mode}
-          onChange={(m) => {
-            setMode(m)
-            setSelected(null)
-            setPeek(null)
-          }}
-          options={[
-            { value: 'learn', label: '覚える' },
-            { value: 'hide', label: '隠すところを決める' },
-          ]}
-        />
-      }
-    >
+    <ScreenLayout title={set.name} onBack={onBack} backLabel="スライドの一覧にもどる" fill>
       <div className="flex min-h-0 flex-1 flex-col gap-2">
         {stage}
-
-        {/* 道具：覚える＝全部見せる／隠す、隠す＝太さ・1つ戻す・消す */}
-        <div className="flex min-h-11 items-center justify-between gap-2">
-          {mode === 'learn' ? (
-            <>
-              {revealButton}
-              {view.scale > 1 && (
-                <button type="button" onClick={() => setView(NO_ZOOM)} className={toolBtn}>
-                  元の大きさ
-                </button>
-              )}
-            </>
-          ) : (
-            <>
-              <Segmented
-                label="帯の太さ"
-                value={thickness}
-                onChange={setThickness}
-                className="w-52 shrink-0"
-                options={[
-                  { value: 'auto', label: '自動' },
-                  { value: 'thin', label: '細' },
-                  { value: 'mid', label: '中' },
-                  { value: 'thick', label: '太' },
-                ]}
-              />
-              {editButtons}
-            </>
-          )}
-        </div>
-
-        <div className="flex items-center justify-between">
-          {/* 左右のつり合いをとるための空き（大きく見るボタンと同じ幅） */}
-          <span className="w-11" aria-hidden />
-          {pager}
-          <button
-            type="button"
-            aria-label="大きく見る"
-            onClick={() => setFull(true)}
-            className={`${toolBtn} w-11 px-0`}
-          >
-            <Maximize2 aria-hidden className="size-5" />
-          </button>
-        </div>
+        {bar}
       </div>
+      {thicknessSheet}
     </ScreenLayout>
   )
 }

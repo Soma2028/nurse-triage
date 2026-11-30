@@ -179,3 +179,21 @@ export function resizeMask(m: Mask, edge: Edge, p: Point): Mask {
       return { ...m, h: clamp(p.y, m.y + MIN_SIZE, 1) - m.y }
   }
 }
+
+/** 選んだ帯を消す「×」と帯の間（画面の px）。帯の右上の少し上に出す（上が狭ければ下に） */
+const BADGE_GAP = 20
+
+/** 選んだ帯の「×」の位置（画面の座標）。rect は見えているページの四角 */
+export function badgePoint(m: Mask, rect: Rect): Point {
+  const x = rect.left + (m.x + m.w) * rect.width
+  const top = rect.top + m.y * rect.height
+  return top - rect.top >= BADGE_GAP + 4
+    ? { x, y: top - BADGE_GAP }
+    : { x, y: rect.top + (m.y + m.h) * rect.height + BADGE_GAP }
+}
+
+/** 指の位置が「×」の上か（押せる範囲は半径 22px） */
+export function onBadge(m: Mask, rect: Rect, p: Point, radius = 22): boolean {
+  const b = badgePoint(m, rect)
+  return Math.hypot(b.x - p.x, b.y - p.y) <= radius
+}

@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react'
+import { Check, PenLine } from 'lucide-react'
 import { useState } from 'react'
 import { knownCount } from '../logic/quiz'
 import type { Card, Deck } from '../types'
@@ -15,9 +15,9 @@ const dangerBtn =
 const cancelBtn =
   'min-h-12 rounded-full border border-line bg-surface text-base font-bold text-ink transition hover:bg-paper'
 
-type Confirm = 'rename' | 'remove' | null
+type Confirm = 'edit' | 'remove' | null
 
-/** 一問一答の科目のページ：おぼえた数・テストする・問題の一覧（押すと直す）・科目の名前を変える／消す */
+/** 一問一答の科目のページ：おぼえた数・テストする・問題の一覧（押すと直す）・科目を編集（名前・おぼえたを外す・消す） */
 export function DeckPage({
   deck,
   onBack,
@@ -95,42 +95,55 @@ export function DeckPage({
 
         <Group>
           <LinkRow
-            label="科目の名前を変える"
+            icon={PenLine}
+            label="科目を編集"
             onClick={() => {
               setName(deck.name)
-              setConfirm('rename')
+              setConfirm('edit')
             }}
           />
-          {known > 0 && (
-            <LinkRow label="おぼえたを全部外す" chevron={false} onClick={onResetKnown} />
-          )}
-          <LinkRow label="科目を消す" danger onClick={() => setConfirm('remove')} />
         </Group>
       </div>
 
-      <Sheet open={confirm === 'rename'} title="科目の名前" onClose={close} focusFirstInput>
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (!name.trim()) return
-            onRename(name.trim())
-            close()
-          }}
-        >
+      <Sheet open={confirm === 'edit'} title="科目を編集" onClose={close}>
+        <div className="flex flex-col gap-4">
+          <form
+            className="flex flex-col gap-4"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (!name.trim()) return
+              onRename(name.trim())
+              close()
+            }}
+          >
+            <Group label="名前">
+              <input
+                aria-label="科目の名前"
+                className="min-h-12 w-full min-w-0 bg-transparent px-4 text-base text-ink focus:outline-none"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                autoComplete="off"
+              />
+            </Group>
+            <button type="submit" className={primaryBtn} disabled={!name.trim()}>
+              保存する
+            </button>
+          </form>
           <Group>
-            <input
-              aria-label="科目の名前"
-              className="min-h-12 w-full min-w-0 bg-transparent px-4 text-base text-ink focus:outline-none"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              autoComplete="off"
-            />
+            {known > 0 && (
+              <LinkRow
+                label="おぼえたを全部外す"
+                value={`${known}問`}
+                chevron={false}
+                onClick={() => {
+                  onResetKnown()
+                  close()
+                }}
+              />
+            )}
+            <LinkRow label="科目を消す" danger onClick={() => setConfirm('remove')} />
           </Group>
-          <button type="submit" className={primaryBtn} disabled={!name.trim()}>
-            保存する
-          </button>
-        </form>
+        </div>
       </Sheet>
 
       <Sheet open={confirm === 'remove'} title="科目を消す？" onClose={close}>
