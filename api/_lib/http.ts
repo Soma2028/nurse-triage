@@ -4,7 +4,15 @@
 import type { SocialDeps } from './account.js'
 import { neonDb } from './db.js'
 import { MissingEnvError, readEnv, readSocialEnv } from './env.js'
-import { bearerToken, clerkIdentity } from './identity.js'
+import * as simpleWebAuthn from '@simplewebauthn/server'
+import {
+  appIdentity,
+  authorizedParties,
+  bearerToken,
+  clerkIdentity,
+  type Identity,
+} from './identity.js'
+import { authAction, sessionUser, SESSION_DAYS, type Caller } from './passkeyAuth.js'
 import { NotReadyError, neonSocialDb } from './socialDb.js'
 import type { Deps, Result } from './handlers.js'
 import { webPushSender } from './push.js'
@@ -95,15 +103,19 @@ export async function handle(
   }
 }
 
-let socialDeps: SocialDeps | undefined
+let socialDeps: (SocialDeps & { clerk: Identity | null }) | undefined
 
-function getSocialDeps(): SocialDeps {
+function getSocialDeps(): SocialDeps & { clerk: Identity | null } {
   if (!socialDeps) {
     const env = readSocialEnv()
-    const { VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY } = process.env
+    const { VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, CLERK_SECRET_KEY } = process.env
+    const db = neonSocialDb(env.DATABASE_URL)
+    // Clerk は引き継ぎの間だけ（鍵がなければ、パスキーのログインだけ）
+    const clerk = CLERK_SECRET_KEY ? clerkIdentity(CLERK_SECRET_KEY) : null
     socialDeps = {
-      db: neonSocialDb(env.DATABASE_URL),
-      identity: clerkIdentity(env.CLERK_SECRET_KEY),
+      db,
+      clerk,
+      identity: appIdentity(db, clerk),
       limiter: neonRateLimiter(env.DATABASE_URL),
       sendPush:
         VAPID_SUBJECT && VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY
@@ -118,46 +130,140 @@ function getSocialDeps(): SocialDeps {
   return socialDeps
 }
 
-/** ログインした人向けの API。Authorization: Bearer <Clerk のセッショントークン> と、本文の JSON を処理に渡す */
+/** ログインの証の Cookie。__Host- を付け、ほかのアドレスと共有されないようにする */
+export const SESSION_COOKIE = '__Host-nts'
+
+/** Cookie の値（なければ null） */
+export function readCookie(request: Request, name: string): string | null {
+  for (const part of (request.headers.get('cookie') ?? '').split(';')) {
+    const i = part.indexOf('=')
+    if (i > 0 && part.slice(0, i).trim() === name) return part.slice(i + 1).trim() || null
+  }
+  return null
+}
+
+/** セッションの Cookie を出す（token）・消す（null）。プログラムからは読めない・https だけ・同じサイトからだけ */
+export function sessionCookie(token: string | null): string {
+  const base = `${SESSION_COOKIE}=${token ?? ''}; Path=/; HttpOnly; Secure; SameSite=Strict`
+  return token ? `${base}; Max-Age=${SESSION_DAYS * 24 * 60 * 60}` : `${base}; Max-Age=0`
+}
+
+/**
+ * 書き込み（POST・PUT・PATCH・DELETE）の Origin が、このアプリのものか。よければその Origin、だめなら null。
+ * Cookie を使う攻撃（CSRF）を、SameSite=Strict と二重に防ぐ
+ */
+export function allowedOrigin(request: Request, env = process.env): string | null {
+  const origin = request.headers.get('origin')
+  return origin && authorizedParties(env).includes(origin) ? origin : null
+}
+
+/** ログインの証：Cookie のセッション、なければ Authorization: Bearer（引き継ぎの間の Clerk） */
+function requestToken(request: Request): string | null {
+  return readCookie(request, SESSION_COOKIE) ?? bearerToken(request.headers.get('authorization'))
+}
+
+/** 例外を、ログに残して 500・503 にする（handleAuthed・handleAuth で共通） */
+async function errorResponse(request: Request, e: unknown): Promise<Response> {
+  if (e instanceof MissingEnvError) {
+    console.error(e.message)
+    await reportError(request, 500, e, 'env')
+    return json(500, { error: 'server not configured' })
+  }
+  if (e instanceof NotReadyError) {
+    // まだテーブルや列がない機能を使おうとした（読み込みは止めず、その操作だけ断る）
+    console.error(e.message)
+    return json(503, { error: 'not_ready' })
+  }
+  // データベースのエラーなら、その種類（SQLSTATE の5文字。中身は出さない）だけ返して、原因を探せるようにする
+  const code = (e as { code?: unknown }).code
+  const dbCode = typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code) ? code : undefined
+  await reportError(request, 500, e, dbCode)
+  return json(500, dbCode ? { error: 'server error', dbCode } : { error: 'server error' })
+}
+
+/** 本文を JSON として読む（大きすぎる・JSON でない、なら Response を返す） */
+async function readBody(
+  request: Request,
+  maxBytes: number,
+): Promise<{ input: unknown } | Response> {
+  if (request.method === 'GET') return { input: undefined }
+  const text = await request.text()
+  if (new TextEncoder().encode(text).length > maxBytes) return json(413, { error: 'too large' })
+  if (text.trim() === '') return { input: undefined }
+  try {
+    return { input: JSON.parse(text) }
+  } catch {
+    return json(400, { error: 'invalid json' })
+  }
+}
+
+/**
+ * ログインした人向けの API。ログインの証（Cookie のセッション、または引き継ぎの間の Clerk のトークン）と、
+ * 本文の JSON を処理に渡す。書き込みは Origin がこのアプリのものでなければ 403
+ */
 export async function handleAuthed(
   request: Request,
   run: (token: string | null, input: unknown, deps: SocialDeps) => Promise<Result>,
   maxBytes = MAX_BODY_BYTES,
 ): Promise<Response> {
-  // 本文があれば JSON として読む（DELETE /api/account のように本文がないものもある）
-  let input: unknown = undefined
-  if (request.method !== 'GET') {
-    const text = await request.text()
-    if (new TextEncoder().encode(text).length > maxBytes) {
-      return json(413, { error: 'too large' })
-    }
-    if (text.trim() !== '') {
-      try {
-        input = JSON.parse(text)
-      } catch {
-        return json(400, { error: 'invalid json' })
-      }
-    }
-  }
+  if (request.method !== 'GET' && !allowedOrigin(request)) return json(403, { error: 'forbidden' })
+  const body = await readBody(request, maxBytes)
+  if (body instanceof Response) return body
   try {
-    const token = bearerToken(request.headers.get('authorization'))
-    const result = await run(token, input, getSocialDeps())
+    const result = await run(requestToken(request), body.input, getSocialDeps())
     return json(result.status, result.body)
   } catch (e) {
-    if (e instanceof MissingEnvError) {
-      console.error(e.message)
-      await reportError(request, 500, e, 'env')
-      return json(500, { error: 'server not configured' })
-    }
-    if (e instanceof NotReadyError) {
-      // まだテーブルや列がない機能を使おうとした（読み込みは止めず、その操作だけ断る）
-      console.error(e.message)
-      return json(503, { error: 'not_ready' })
-    }
-    // データベースのエラーなら、その種類（SQLSTATE の5文字。中身は出さない）だけ返して、原因を探せるようにする
-    const code = (e as { code?: unknown }).code
-    const dbCode = typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code) ? code : undefined
-    await reportError(request, 500, e, dbCode)
-    return json(500, dbCode ? { error: 'server error', dbCode } : { error: 'server error' })
+    return errorResponse(request, e)
+  }
+}
+
+/** だれがログインしているか（Cookie のセッション、なければ引き継ぎの間の Clerk） */
+async function currentCaller(
+  request: Request,
+  deps: SocialDeps & { clerk: Identity | null },
+): Promise<Caller> {
+  const cookie = readCookie(request, SESSION_COOKIE)
+  if (cookie) {
+    const s = await sessionUser(deps.db, cookie)
+    if (s) return { kind: 'session', ...s }
+  }
+  const bearer = bearerToken(request.headers.get('authorization'))
+  if (bearer && deps.clerk) {
+    const userId = await deps.clerk.verify(bearer)
+    if (userId) return { kind: 'clerk', userId }
+  }
+  return { kind: 'none' }
+}
+
+/** GET で使える /api/auth の操作 */
+const AUTH_GET = new Set(['me', 'passkeys'])
+
+/**
+ * /api/auth（パスキーでのログイン）。?action= で分ける。ログイン・ログアウトでは Cookie を出す・消す
+ */
+export async function handleAuth(request: Request): Promise<Response> {
+  const action = new URL(request.url).searchParams.get('action') ?? ''
+  const isGet = request.method === 'GET'
+  if (isGet !== AUTH_GET.has(action)) return json(405, { error: 'method not allowed' })
+  const origin = isGet ? null : allowedOrigin(request)
+  if (!isGet && !origin) return json(403, { error: 'forbidden' })
+  const body = await readBody(request, 50_000)
+  if (body instanceof Response) return body
+  try {
+    const deps = getSocialDeps()
+    const result = await authAction(action, body.input, {
+      db: deps.db,
+      webauthn: simpleWebAuthn,
+      origin,
+      caller: await currentCaller(request, deps),
+      userAgent: request.headers.get('user-agent') ?? '',
+      ip: clientIp(request.headers),
+      limiter: deps.limiter,
+    })
+    const headers: Record<string, string> = { 'cache-control': 'no-store' }
+    if (result.setSession !== undefined) headers['set-cookie'] = sessionCookie(result.setSession)
+    return Response.json(result.body, { status: result.status, headers })
+  } catch (e) {
+    return errorResponse(request, e)
   }
 }

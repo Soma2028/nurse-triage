@@ -20,7 +20,8 @@ export function readEnv(source: Record<string, string | undefined> = process.env
   return Object.fromEntries(NAMES.map((n) => [n, source[n]])) as Env
 }
 
-const SOCIAL_NAMES = ['DATABASE_URL', 'CLERK_SECRET_KEY'] as const
+/** CLERK_SECRET_KEY は引き継ぎの間だけ（なくてもパスキーでのログインは動く） */
+const SOCIAL_NAMES = ['DATABASE_URL'] as const
 
 export type SocialEnv = Record<(typeof SOCIAL_NAMES)[number], string>
 

@@ -5,7 +5,16 @@ import { vi } from 'vitest'
 import type { SocialDeps } from './account.js'
 import type { Profile } from './profile.js'
 import type { PushTarget } from './db.js'
-import { pair, type Cheer, type Person, type Progress, type SocialDb } from './socialDb.js'
+import {
+  pair,
+  type AuthChallenge,
+  type Cheer,
+  type Person,
+  type Progress,
+  type SocialDb,
+  type StoredPasskey,
+  type StoredSession,
+} from './socialDb.js'
 
 export function fakeSocial(tokens: Record<string, string> = { good: 'user_1' }) {
   const profiles = new Map<string, Profile>()
@@ -20,6 +29,18 @@ export function fakeSocial(tokens: Record<string, string> = { good: 'user_1' }) 
   const subs = new Map<string, PushTarget & { deviceId: string }>()
   const calls: string[] = []
   const userData = new Map<string, { data: unknown; rev: number; updatedAt: number }>()
+  const users = new Set<string>()
+  const passkeys = new Map<string, StoredPasskey>()
+  const sessions = new Map<string, StoredSession>()
+  const challenges = new Map<string, AuthChallenge>()
+  const recovery = new Map<string, string>() // userId → code hash
+  /** ユーザーを消すと、パスキー・セッション・復元コードも消える（on delete cascade と同じ） */
+  const dropUser = (id: string) => {
+    users.delete(id)
+    for (const [k, p] of passkeys) if (p.userId === id) passkeys.delete(k)
+    for (const [k, x] of sessions) if (x.userId === id) sessions.delete(k)
+    recovery.delete(id)
+  }
 
   const person = (userId: string): Person => {
     const { nickname, icon, grade, bio, photo } = profiles.get(userId)!
@@ -48,6 +69,7 @@ export function fakeSocial(tokens: Record<string, string> = { good: 'user_1' }) 
       calls.push(`db:${userId}`)
       profiles.delete(userId)
       userData.delete(userId)
+      dropUser(userId)
     }),
     findUserByCode: async (code) =>
       [...profiles].find(([, p]) => p.friendCode === code)?.[0] ?? null,
@@ -138,6 +160,65 @@ export function fakeSocial(tokens: Record<string, string> = { good: 'user_1' }) 
     deleteSubscriptionByEndpoint: async (endpoint) => {
       subs.delete(endpoint)
     },
+    ensureUser: async (id) => {
+      users.add(id)
+    },
+    addPasskey: async (p) => {
+      passkeys.set(p.id, { ...p, createdAt: clock.now, lastUsedAt: null })
+    },
+    getPasskey: async (id) => passkeys.get(id) ?? null,
+    listPasskeys: async (userId) =>
+      [...passkeys.values()]
+        .filter((p) => p.userId === userId)
+        .map(({ id, name, createdAt, lastUsedAt }) => ({ id, name, createdAt, lastUsedAt })),
+    usePasskey: async (id, counter, at) => {
+      const p = passkeys.get(id)
+      if (p) passkeys.set(id, { ...p, counter, lastUsedAt: at })
+    },
+    deletePasskey: async (userId, id) => {
+      const p = passkeys.get(id)
+      if (!p || p.userId !== userId) return 'missing'
+      if ([...passkeys.values()].filter((x) => x.userId === userId).length <= 1) return 'last'
+      passkeys.delete(id)
+      return 'ok'
+    },
+    deleteOtherPasskeys: async (userId, keepId) => {
+      for (const [k, p] of passkeys) if (p.userId === userId && k !== keepId) passkeys.delete(k)
+    },
+    createSession: async (x) => {
+      sessions.set(x.tokenHash, { ...x, touchedAt: clock.now })
+    },
+    getSession: async (h) => sessions.get(h) ?? null,
+    touchSession: async (h, expiresAt, at) => {
+      const x = sessions.get(h)
+      if (x) sessions.set(h, { ...x, expiresAt, touchedAt: at })
+    },
+    deleteSession: async (h) => {
+      sessions.delete(h)
+    },
+    deleteOtherSessions: async (userId, keepHash) => {
+      for (const [k, x] of sessions) if (x.userId === userId && k !== keepHash) sessions.delete(k)
+    },
+    saveChallenge: async (c) => {
+      challenges.set(c.id, c)
+    },
+    takeChallenge: async (id) => {
+      const c = challenges.get(id) ?? null
+      challenges.delete(id)
+      return c
+    },
+    setRecoveryCode: async (userId, hash) => {
+      recovery.set(userId, hash)
+    },
+    takeRecoveryCode: async (hash) => {
+      for (const [u, h] of recovery) {
+        if (h === hash) {
+          recovery.delete(u)
+          return u
+        }
+      }
+      return null
+    },
     getUserData: async (userId) => userData.get(userId) ?? null,
     saveUserData: async (userId, data, baseRev) => {
       const rev = userData.get(userId)?.rev ?? 0
@@ -172,5 +253,10 @@ export function fakeSocial(tokens: Record<string, string> = { good: 'user_1' }) 
     subs,
     calls,
     userData,
+    users,
+    passkeys,
+    sessions,
+    challenges,
+    recovery,
   }
 }

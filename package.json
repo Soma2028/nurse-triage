@@ -17,6 +17,8 @@
     "@clerk/backend": "^3.32.0",
     "@clerk/react": "^6.19.5",
     "@neondatabase/serverless": "^1.2.1",
+    "@simplewebauthn/browser": "^14.0.0",
+    "@simplewebauthn/server": "^14.1.0",
     "budoux": "^0.10.4",
     "framer-motion": "^14.14.0",
     "lucide-react": "^1.77.0",

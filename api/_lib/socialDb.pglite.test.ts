@@ -22,6 +22,7 @@ const ALL = [
   '004_rate_limits.sql',
   '005_profile_photo.sql',
   '007_user_data.sql',
+  '008_passkeys.sql',
 ]
 const JPEG = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]).toString('base64')}`
 
@@ -178,5 +179,119 @@ describe('SQL（課題・予定・せっていの保存）', () => {
     await expect(putData('ta', { data, baseRev: 0 }, deps)).rejects.toThrow(NotReadyError)
     await pg.exec(migration('007_user_data.sql'))
     expect((await putData('ta', { data, baseRev: 0 }, deps)).body).toEqual({ rev: 1 })
+  })
+})
+
+describe('SQL（パスキーでのログイン 008）', () => {
+  const pk = (id: string, userId: string) => ({
+    id,
+    userId,
+    name: 'iPhone',
+    publicKey: 'AQID',
+    counter: 0,
+    transports: ['internal', 'hybrid'],
+  })
+
+  it('パスキー：足す・読む・一覧・使う・最後の1つは消せない・ほかの人のは消せない', async () => {
+    const { deps } = await setup(ALL)
+    const db = deps.db
+    await db.ensureUser('u_a')
+    await db.ensureUser('u_a') // 2回目は何もしない
+    await db.ensureUser('u_b')
+    await db.addPasskey(pk('p1', 'u_a'))
+    await db.addPasskey(pk('p2', 'u_a'))
+    await db.addPasskey(pk('pb', 'u_b'))
+    expect(await db.getPasskey('p1')).toMatchObject({
+      userId: 'u_a',
+      publicKey: 'AQID',
+      counter: 0,
+      transports: ['internal', 'hybrid'],
+      lastUsedAt: null,
+    })
+    await db.usePasskey('p1', 5, Date.UTC(2026, 11, 1))
+    expect(await db.getPasskey('p1')).toMatchObject({
+      counter: 5,
+      lastUsedAt: Date.UTC(2026, 11, 1),
+    })
+    expect((await db.listPasskeys('u_a')).map((p) => p.id)).toEqual(['p1', 'p2'])
+    expect(await db.deletePasskey('u_a', 'pb')).toBe('missing')
+    expect(await db.deletePasskey('u_a', 'p1')).toBe('ok')
+    expect(await db.deletePasskey('u_a', 'p2')).toBe('last')
+    await db.addPasskey(pk('p3', 'u_a'))
+    await db.deleteOtherPasskeys('u_a', 'p3')
+    expect((await db.listPasskeys('u_a')).map((p) => p.id)).toEqual(['p3'])
+  })
+
+  it('セッション・challenge・復元コード', async () => {
+    const { deps } = await setup(ALL)
+    const db = deps.db
+    await db.ensureUser('u_a')
+    const exp = Date.UTC(2027, 0, 1)
+    await db.createSession({ tokenHash: 'h1', userId: 'u_a', passkeyId: null, expiresAt: exp })
+    await db.createSession({ tokenHash: 'h2', userId: 'u_a', passkeyId: 'p1', expiresAt: exp })
+    expect(await db.getSession('h1')).toMatchObject({
+      userId: 'u_a',
+      passkeyId: null,
+      expiresAt: exp,
+    })
+    await db.touchSession('h1', exp + 1000, Date.UTC(2026, 11, 2))
+    expect(await db.getSession('h1')).toMatchObject({
+      expiresAt: exp + 1000,
+      touchedAt: Date.UTC(2026, 11, 2),
+    })
+    await db.deleteOtherSessions('u_a', 'h1')
+    expect(await db.getSession('h2')).toBeNull()
+    await db.deleteSession('h1')
+    expect(await db.getSession('h1')).toBeNull()
+
+    await db.saveChallenge({
+      id: 'c1',
+      challenge: 'xyz',
+      kind: 'login',
+      userId: null,
+      expiresAt: exp,
+    })
+    expect(await db.takeChallenge('c1')).toMatchObject({
+      challenge: 'xyz',
+      kind: 'login',
+      userId: null,
+    })
+    expect(await db.takeChallenge('c1')).toBeNull() // 1回だけ
+
+    await db.setRecoveryCode('u_a', 'code1')
+    await db.setRecoveryCode('u_a', 'code2') // 作り直すと古いのは使えない
+    expect(await db.takeRecoveryCode('code1')).toBeNull()
+    expect(await db.takeRecoveryCode('code2')).toBe('u_a')
+    expect(await db.takeRecoveryCode('code2')).toBeNull()
+  })
+
+  it('退会すると、アカウント・パスキー・セッション・復元コードも消える', async () => {
+    const { deps } = await setup(ALL)
+    const db = deps.db
+    await db.ensureUser('u_a')
+    await db.addPasskey(pk('p1', 'u_a'))
+    await db.createSession({
+      tokenHash: 'h1',
+      userId: 'u_a',
+      passkeyId: 'p1',
+      expiresAt: Date.UTC(2027, 0, 1),
+    })
+    await db.setRecoveryCode('u_a', 'code')
+    await deleteAccount('nobody', deps) // ログインしていなければ何も消さない
+    await db.deleteUserData('u_a')
+    expect(await db.getPasskey('p1')).toBeNull()
+    expect(await db.getSession('h1')).toBeNull()
+    expect(await db.takeRecoveryCode('code')).toBeNull()
+  })
+
+  it('008 をまだ実行していなければ、ログインの操作だけ断る（ほかは動く・退会もできる）', async () => {
+    const { pg, deps, profile } = await setup(ALL.filter((f) => f !== '008_passkeys.sql'))
+    expect((await profile('ta', 'あおい')).status).toBe(200)
+    await expect(deps.db.deleteUserData('user_a')).resolves.toBeUndefined()
+    await expect(deps.db.getSession('h')).rejects.toThrow(NotReadyError)
+    await expect(deps.db.ensureUser('u_a')).rejects.toThrow(NotReadyError)
+    // あとから実行すれば、すぐ使える
+    await pg.exec(migration('008_passkeys.sql'))
+    await expect(deps.db.ensureUser('u_a')).resolves.toBeUndefined()
   })
 })

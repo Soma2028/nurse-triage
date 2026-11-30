@@ -67,6 +67,74 @@ export interface SocialDb {
    * 別の端末が先に置いていて rev がちがう・行がないのに baseRev が 0 でない、ときは null
    */
   saveUserData(userId: string, data: unknown, baseRev: number): Promise<number | null>
+
+  // ---- パスキーでのログイン（008） ----
+  /** アカウントがなければ作る */
+  ensureUser(userId: string): Promise<void>
+  addPasskey(p: NewPasskey): Promise<void>
+  getPasskey(id: string): Promise<StoredPasskey | null>
+  listPasskeys(userId: string): Promise<PasskeyInfo[]>
+  /** ログインに使った：counter と最後に使った日を書く */
+  usePasskey(id: string, counter: number, at: number): Promise<void>
+  /** その人のパスキーを消す。最後の1つは消さない（'last'）。その人のものでなければ 'missing' */
+  deletePasskey(userId: string, id: string): Promise<'ok' | 'last' | 'missing'>
+  /** keepId 以外のパスキーを消す（復元のあと「ほかを無効にする」） */
+  deleteOtherPasskeys(userId: string, keepId: string): Promise<void>
+  createSession(s: NewSession): Promise<void>
+  getSession(tokenHash: string): Promise<StoredSession | null>
+  /** セッションの期限をのばす */
+  touchSession(tokenHash: string, expiresAt: number, at: number): Promise<void>
+  deleteSession(tokenHash: string): Promise<void>
+  /** keepHash 以外のセッションを消す（ほかの端末のログインを無効にする） */
+  deleteOtherSessions(userId: string, keepHash: string): Promise<void>
+  saveChallenge(c: AuthChallenge): Promise<void>
+  /** challenge を取り出して消す（1回だけ使える）。なければ null */
+  takeChallenge(id: string): Promise<AuthChallenge | null>
+  /** 復元コードを置く（前のものは置きかわる） */
+  setRecoveryCode(userId: string, codeHash: string): Promise<void>
+  /** 復元コードを使う：持ち主の ID を返して消す。なければ null */
+  takeRecoveryCode(codeHash: string): Promise<string | null>
+}
+
+export interface NewPasskey {
+  id: string // credential id（base64url）
+  userId: string
+  name: string
+  publicKey: string // base64url
+  counter: number
+  transports: string[]
+}
+
+export interface StoredPasskey extends NewPasskey {
+  createdAt: number
+  lastUsedAt: number | null
+}
+
+/** アカウントのページに出すパスキー（公開鍵などは出さない） */
+export interface PasskeyInfo {
+  id: string
+  name: string
+  createdAt: number
+  lastUsedAt: number | null
+}
+
+export interface NewSession {
+  tokenHash: string
+  userId: string
+  passkeyId: string | null
+  expiresAt: number
+}
+
+export interface StoredSession extends NewSession {
+  touchedAt: number
+}
+
+export interface AuthChallenge {
+  id: string
+  challenge: string
+  kind: 'register' | 'login'
+  userId: string | null
+  expiresAt: number
 }
 
 /** 保存してあるデータ（端末の nurse-triage-v1 と同じ形の JSON） */
@@ -151,6 +219,7 @@ interface Schema {
   blocks: boolean // blocks（003）
   deviceUser: boolean // devices.user_id（002）
   userData: boolean // user_data（007）
+  auth: boolean // users・passkeys・sessions・auth_challenges・recovery_codes（008）
 }
 
 /** テーブルの有る無しを調べ直す間隔 */
@@ -178,7 +247,10 @@ export function sqlSocialDb(sql: SqlTag): SocialDb {
         to_regclass('public.progress') is not null as progress,
         to_regclass('public.cheers') is not null as cheers,
         to_regclass('public.blocks') is not null as blocks,
-        to_regclass('public.user_data') is not null as user_data`
+        to_regclass('public.user_data') is not null as user_data,
+        (to_regclass('public.users') is not null and to_regclass('public.passkeys') is not null
+          and to_regclass('public.sessions') is not null and to_regclass('public.auth_challenges') is not null
+          and to_regclass('public.recovery_codes') is not null) as auth`
     const r = rows[0]
     return {
       photo: r.photo,
@@ -188,6 +260,7 @@ export function sqlSocialDb(sql: SqlTag): SocialDb {
       blocks: r.blocks,
       deviceUser: r.device_user,
       userData: r.user_data,
+      auth: r.auth,
     }
   }
 
@@ -215,6 +288,13 @@ export function sqlSocialDb(sql: SqlTag): SocialDb {
       throw e
     }
   }
+
+  /** パスキーのテーブル（008）を使う操作。まだなければ 503 にする */
+  const needAuth = <T>(f: () => Promise<T>): Promise<T> =>
+    run(async (s) => {
+      if (!s.auth) throw new NotReadyError('users・passkeys・sessions（008）')
+      return f()
+    })
 
   /** フレンドの一覧などに出す人の列（写真の列がなければ null） */
   const personCols = (s: Schema) =>
@@ -472,7 +552,8 @@ export function sqlSocialDb(sql: SqlTag): SocialDb {
     getUserData: (userId) =>
       run(async (s) => {
         if (!s.userData) return null // まだテーブルがなければ、何も保存していないのと同じ
-        const rows = await sql`select data, rev, updated_at from user_data where user_id = ${userId}`
+        const rows =
+          await sql`select data, rev, updated_at from user_data where user_id = ${userId}`
         const r = rows[0]
         return r
           ? { data: r.data, rev: r.rev as number, updatedAt: new Date(r.updated_at).getTime() }
@@ -498,12 +579,165 @@ export function sqlSocialDb(sql: SqlTag): SocialDb {
         return (rows[0]?.rev as number | undefined) ?? null
       }),
 
+    ensureUser: (userId) =>
+      needAuth(async () => {
+        await sql`insert into users (id) values (${userId}) on conflict (id) do nothing`
+      }),
+
+    addPasskey: (p) =>
+      needAuth(async () => {
+        await sql`
+          insert into passkeys (id, user_id, name, public_key, counter, transports)
+          values (${p.id}, ${p.userId}, ${p.name}, ${p.publicKey}, ${p.counter}, ${p.transports})`
+      }),
+
+    getPasskey: (id) =>
+      needAuth(async () => {
+        const rows = await sql`
+          select id, user_id, name, public_key, counter, transports, created_at, last_used_at
+          from passkeys where id = ${id}`
+        const r = rows[0]
+        return r
+          ? {
+              id: r.id,
+              userId: r.user_id,
+              name: r.name,
+              publicKey: r.public_key,
+              counter: Number(r.counter),
+              transports: (r.transports as string[]) ?? [],
+              createdAt: new Date(r.created_at).getTime(),
+              lastUsedAt: r.last_used_at ? new Date(r.last_used_at).getTime() : null,
+            }
+          : null
+      }),
+
+    listPasskeys: (userId) =>
+      needAuth(async () => {
+        const rows = await sql`
+          select id, name, created_at, last_used_at from passkeys
+          where user_id = ${userId} order by created_at`
+        return rows.map((r) => ({
+          id: r.id as string,
+          name: r.name as string,
+          createdAt: new Date(r.created_at).getTime(),
+          lastUsedAt: r.last_used_at ? new Date(r.last_used_at).getTime() : null,
+        }))
+      }),
+
+    usePasskey: (id, counter, at) =>
+      needAuth(async () => {
+        await sql`update passkeys set counter = ${counter}, last_used_at = ${new Date(at).toISOString()}::timestamptz
+                  where id = ${id}`
+      }),
+
+    deletePasskey: (userId, id) =>
+      needAuth(async () => {
+        // 最後の1つは消さない（数えるのと消すのを1つの文で）
+        const rows = await sql`
+          delete from passkeys
+          where id = ${id} and user_id = ${userId}
+            and (select count(*) from passkeys where user_id = ${userId}) > 1
+          returning id`
+        if (rows[0]) return 'ok'
+        const mine = await sql`select 1 from passkeys where id = ${id} and user_id = ${userId}`
+        return mine[0] ? 'last' : 'missing'
+      }),
+
+    deleteOtherPasskeys: (userId, keepId) =>
+      needAuth(async () => {
+        await sql`delete from passkeys where user_id = ${userId} and id <> ${keepId}`
+      }),
+
+    createSession: (x) =>
+      needAuth(async () => {
+        await sql`
+          insert into sessions (token_hash, user_id, passkey_id, expires_at)
+          values (${x.tokenHash}, ${x.userId}, ${x.passkeyId}, ${new Date(x.expiresAt).toISOString()}::timestamptz)`
+      }),
+
+    getSession: (tokenHash) =>
+      needAuth(async () => {
+        const rows = await sql`
+          select token_hash, user_id, passkey_id, expires_at, touched_at from sessions
+          where token_hash = ${tokenHash}`
+        const r = rows[0]
+        return r
+          ? {
+              tokenHash: r.token_hash,
+              userId: r.user_id,
+              passkeyId: r.passkey_id ?? null,
+              expiresAt: new Date(r.expires_at).getTime(),
+              touchedAt: new Date(r.touched_at).getTime(),
+            }
+          : null
+      }),
+
+    touchSession: (tokenHash, expiresAt, at) =>
+      needAuth(async () => {
+        await sql`update sessions set expires_at = ${new Date(expiresAt).toISOString()}::timestamptz,
+                    touched_at = ${new Date(at).toISOString()}::timestamptz
+                  where token_hash = ${tokenHash}`
+      }),
+
+    deleteSession: (tokenHash) =>
+      needAuth(async () => {
+        await sql`delete from sessions where token_hash = ${tokenHash}`
+      }),
+
+    deleteOtherSessions: (userId, keepHash) =>
+      needAuth(async () => {
+        await sql`delete from sessions where user_id = ${userId} and token_hash <> ${keepHash}`
+      }),
+
+    saveChallenge: (c) =>
+      needAuth(async () => {
+        await sql.transaction([
+          // 期限の切れた challenge は、ついでに掃除する
+          sql`delete from auth_challenges where expires_at < now()`,
+          sql`insert into auth_challenges (id, challenge, kind, user_id, expires_at)
+              values (${c.id}, ${c.challenge}, ${c.kind}, ${c.userId}, ${new Date(c.expiresAt).toISOString()}::timestamptz)`,
+        ])
+      }),
+
+    takeChallenge: (id) =>
+      needAuth(async () => {
+        const rows = await sql`
+          delete from auth_challenges where id = ${id}
+          returning id, challenge, kind, user_id, expires_at`
+        const r = rows[0]
+        return r
+          ? {
+              id: r.id,
+              challenge: r.challenge,
+              kind: r.kind,
+              userId: r.user_id ?? null,
+              expiresAt: new Date(r.expires_at).getTime(),
+            }
+          : null
+      }),
+
+    setRecoveryCode: (userId, codeHash) =>
+      needAuth(async () => {
+        await sql`
+          insert into recovery_codes (user_id, code_hash) values (${userId}, ${codeHash})
+          on conflict (user_id) do update set code_hash = excluded.code_hash, created_at = now()`
+      }),
+
+    takeRecoveryCode: (codeHash) =>
+      needAuth(async () => {
+        const rows =
+          await sql`delete from recovery_codes where code_hash = ${codeHash} returning user_id`
+        return (rows[0]?.user_id as string | undefined) ?? null
+      }),
+
     deleteUserData: (userId) =>
       run(async (s) => {
         // profiles を消すと、フレンド・申請・応援・進み具合・ブロックも on delete cascade で消える
         await sql.transaction([
           sql`delete from profiles where user_id = ${userId}`,
           ...(s.userData ? [sql`delete from user_data where user_id = ${userId}`] : []),
+          // パスキー・セッション・復元コードも on delete cascade で消える
+          ...(s.auth ? [sql`delete from users where id = ${userId}`] : []),
           ...(s.deviceUser
             ? [sql`update devices set user_id = null where user_id = ${userId}`]
             : []),
