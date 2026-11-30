@@ -44,7 +44,8 @@ export function SlideList({ sets, onOpen }: { sets: SlideSet[]; onOpen: (id: str
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-base text-ink">{s.name}</span>
                 <span className="block text-xs text-ink-muted tabular-nums">
-                  {s.pages.length}ページ・帯 {s.pages.reduce((n, p) => n + p.masks.length, 0)}本
+                  {s.pages.length}ページ・隠した所 {s.pages.reduce((n, p) => n + p.masks.length, 0)}
+                  か所
                 </span>
               </span>
             </button>
@@ -121,7 +122,7 @@ export function SlideList({ sets, onOpen }: { sets: SlideSet[]; onOpen: (id: str
           <div className="flex flex-col gap-4">
             <p className="text-sm leading-6 text-ink">
               「{manage.set.name}」の {manage.set.pages.length}
-              ページと帯が消えて、もとに戻せないよ。
+              ページと隠した所が消えて、もとに戻せないよ。
             </p>
             <button
               type="button"

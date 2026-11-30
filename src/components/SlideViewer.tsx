@@ -1,8 +1,6 @@
 import {
   ChevronLeft,
   ChevronRight,
-  Eye,
-  EyeOff,
   Highlighter,
   Maximize2,
   Minimize2,
@@ -495,6 +493,13 @@ export function SlideViewer({ set, onBack }: { set: SlideSet; onBack: () => void
         </span>
       )}
 
+      {/* 隠すモードで、このページにまだ隠した所がないときだけ、やり方を一言 */}
+      {mode === 'hide' && page.masks.length === 0 && !draft && (
+        <span className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 rounded-full border border-line bg-surface px-3 text-xs leading-6 font-bold whitespace-nowrap text-ink">
+          隠したい文字を横になぞってね
+        </span>
+      )}
+
       {/* ページ番号（スライドの下に小さく） */}
       <span className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full border border-line bg-surface px-2 text-xs leading-5 font-bold text-ink tabular-nums">
         {index + 1} / {set.pages.length}
@@ -509,20 +514,15 @@ export function SlideViewer({ set, onBack }: { set: SlideSet; onBack: () => void
       <>
         <button type="button" onClick={() => changeMode('hide')} className={toolBtn}>
           <Pencil aria-hidden className="size-4" />
-          帯を描く
+          隠す
         </button>
         <button
           type="button"
           disabled={page.masks.length === 0}
-          aria-label={allShown ? '全部隠す' : '全部見せる'}
           onClick={() => setRevealed(allShown ? new Set() : new Set(page.masks.map((m) => m.id)))}
-          className={toolIconBtn}
+          className={toolBtn}
         >
-          {allShown ? (
-            <EyeOff aria-hidden className="size-6" strokeWidth={1.75} />
-          ) : (
-            <Eye aria-hidden className="size-6" strokeWidth={1.75} />
-          )}
+          {allShown ? '全部隠す' : '全部見る'}
         </button>
       </>
     ) : (
@@ -532,7 +532,7 @@ export function SlideViewer({ set, onBack }: { set: SlideSet; onBack: () => void
         </button>
         <button
           type="button"
-          aria-label={`帯の太さ：${thicknessLabel}`}
+          aria-label={`隠す幅：${thicknessLabel}`}
           onClick={() => setThicknessOpen(true)}
           className={toolBtn}
         >
@@ -589,10 +589,10 @@ export function SlideViewer({ set, onBack }: { set: SlideSet; onBack: () => void
   )
 
   const thicknessSheet = (
-    <Sheet open={thicknessOpen} title="帯の太さ" onClose={() => setThicknessOpen(false)}>
+    <Sheet open={thicknessOpen} title="隠す幅" onClose={() => setThicknessOpen(false)}>
       <div className="flex flex-col gap-4">
         <Segmented
-          label="帯の太さ"
+          label="隠す幅"
           value={thickness}
           onChange={(t) => {
             setThickness(t)
@@ -606,7 +606,7 @@ export function SlideViewer({ set, onBack }: { set: SlideSet; onBack: () => void
           ]}
         />
         <p className="ui-text px-4 text-sm leading-6 text-ink">
-          自動は、帯を文字の行に合わせるよ。
+          自動は、文字の行にぴったり合わせるよ。
           <br />
           細・中・太は、なぞった線のままだよ。
         </p>

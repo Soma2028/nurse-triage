@@ -91,8 +91,8 @@ test('スライド：写真を読み込み、なぞって帯を描き、押す�
   await expect(page.getByRole('img', { name: '1ページ目' })).toBeVisible()
 
   // 隠すモードで、横になぞって帯を描く（「自動」で文字の行に合わせる）
-  await page.getByRole('button', { name: '帯を描く' }).tap()
-  await expect(page.getByRole('button', { name: '帯の太さ：自動' })).toBeVisible()
+  await page.getByRole('button', { name: '隠す', exact: true }).tap()
+  await expect(page.getByRole('button', { name: '隠す幅：自動' })).toBeVisible()
   const box = (await page.getByTestId('slide-page').boundingBox())!
   const y = box.y + box.height * 0.5
   const draw = async (x0: number, x1: number) => {
@@ -144,9 +144,9 @@ test('スライド：写真を読み込み、なぞって帯を描き、押す�
   await expect(page.getByTestId('slide-mask')).toHaveCount(1)
 
   // 太さはシートで選ぶ
-  await page.getByRole('button', { name: '帯の太さ：自動' }).tap()
-  await page.getByRole('dialog', { name: '帯の太さ' }).getByRole('radio', { name: '太' }).tap()
-  await expect(page.getByRole('button', { name: '帯の太さ：太' })).toBeVisible()
+  await page.getByRole('button', { name: '隠す幅：自動' }).tap()
+  await page.getByRole('dialog', { name: '隠す幅' }).getByRole('radio', { name: '太' }).tap()
+  await expect(page.getByRole('button', { name: '隠す幅：太' })).toBeVisible()
 
   // 覚えるモード：帯を押すと見え、もう一度押すと隠れる
   await page.getByRole('button', { name: '完了' }).tap()
@@ -156,7 +156,7 @@ test('スライド：写真を読み込み、なぞって帯を描き、押す�
   await expect(mask).toHaveAttribute('data-open', 'true')
   await page.mouse.click(box.x + box.width * 0.35, y)
   await expect(mask).not.toHaveAttribute('data-open')
-  await page.getByRole('button', { name: '全部見せる' }).tap()
+  await page.getByRole('button', { name: '全部見る' }).tap()
   await expect(mask).toHaveAttribute('data-open', 'true')
 
   // 大きく見る：見出し・タブを隠し、スライドを画面の幅いっぱいに出す
@@ -182,11 +182,11 @@ test('スライド：写真を読み込み、なぞって帯を描き、押す�
 
   // 一覧に戻ると、帯は残っている。開き直しても残る
   await page.getByRole('button', { name: 'スライドの一覧にもどる' }).tap()
-  await expect(page.getByText('2ページ・帯 1本')).toBeVisible()
+  await expect(page.getByText('2ページ・隠した所 1か所')).toBeVisible()
   await page.reload()
   await page.getByRole('button', { name: '暗記', exact: true }).last().tap()
   await page.getByRole('radio', { name: 'スライド' }).tap()
-  await expect(page.getByText('2ページ・帯 1本')).toBeVisible()
+  await expect(page.getByText('2ページ・隠した所 1か所')).toBeVisible()
 })
 
 test('スライド：PDF を読み込むと、ページごとに1枚ずつになる', async ({ page }) => {
