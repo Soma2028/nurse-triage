@@ -74,7 +74,7 @@
 
 ## ログイン・フレンド（実装済み）
 
-- `SPEC-social.md` の段階1〜8はすべて済み（ログイン・プロフィール・フレンド・招待リンクと QR・今日の進み具合・応援）。テーブルは `migrations/002_social.sql` と `003_blocks.sql`（どちらも実行済み）
+- `SPEC-social.md` の段階1〜9はすべて済み（ログイン・プロフィール・フレンド・招待リンクと QR・今日の進み具合・応援・課題の保存）。テーブルは `migrations/002_social.sql` と `003_blocks.sql`（どちらも実行済み）、`007_user_data.sql`（まだ実行していない。2026-11-30）
 - API が 500 を返すときは `http.ts` の `reportError` が `[api-error]` をログに出し、`api_errors`（`006_api_errors.sql`）に残す。cron が `ERROR_ALERT_USER_ID` の端末に通知する（`api/_lib/errorLog.ts`）。新しい API も `handle`・`handleAuthed` を通せば自動で入る
 - API の回数制限は `api/_lib/rateLimit.ts`（決まりは `LIMITS`）。数えられないときは通す（アプリを止めない）。新しい API を足すときは、ここで回数を決める
 - 新しいテーブル・列が要る変更では、SQL を `migrations/` に足し、ユーザーに実行してもらう。**実行し忘れても読み込みが止まらないようにする**：`socialDb.ts` の `Schema` に足し、ないときは「ないもの」として読む（写真なし・0件など）。ないものを使う操作は `NotReadyError`（503・`not_ready`）で断る。`socialDb.pglite.test.ts` に、その SQL をまだ実行していないときのテストも足す
@@ -101,18 +101,19 @@
 ## はじめの画面（実装済み）
 
 - 初めて開いたとき（ホーム画面に追加し直したときも、端末の保存が空なので同じ）は、アプリの代わりに「ようこそ」の画面（`WelcomePage`。`FirstRunGate` で出し分け）
-- 選べるのは：アカウントを作る（`WelcomeAccount`。メールの6桁コード → プロフィールがなければ作るシート。Clerk を使うので別のファイル）・ゲストではじめる・バックアップから読み込む（`useBackupImport`。せっていのバックアップと共通）
+- 選べるのは：アカウントを作る（`WelcomeAccount`。メールの6桁コード → プロフィールがなければ作るシート。Clerk を使うので別のファイル）・ゲストではじめる。ログインすると、保存してある課題に置き換わる（端末はサンプルのままなので、たずねない）
 - 「初めて」は `store/firstRun.ts`：`nurse-triage-v1` も `nurse-triage-welcomed` もないとき。main.tsx でストアが保存する前に調べる。招待リンクから来たときは出さない（招待の案内を優先）
 - e2e は `playwright.config.ts` の storageState で済ませた状態から始める。はじめの画面は `e2e/welcome.spec.ts`
 
-## バックアップ（実装済み）
+## 課題の保存（ログイン中。実装済み）
 
-- せってい →「バックアップ」（`BackupPage`）。書き出す（`navigator.share` でファイルを共有、できなければダウンロード）・読み込む（`readBackup` で確かめ、シートで件数を見せてから `replaceAll`）
-- 保存の形が変わったら `BACKUP_VERSION` を上げ、古い版のファイルも `toPersisted` で読めるようにする。新しい版のファイルは読まない
-- e2e（`e2e/backup.spec.ts`）では、Playwright の WebKit の共有が止まるので `canShare` を消してダウンロードで確かめる
+- ファイルのバックアップ（書き出し・読み込み）はやめ、ログインした人の課題・予定・せっていをサーバーに置く形にした（ユーザーが決めた。2026-11-30）。**課題名もサーバーに置く**（それまでの「課題名を送らない」はやめた。通知とフレンドは今までどおり課題名を使わない）
+- テーブルは `migrations/007_user_data.sql`（1人1行。`nurse-triage-v1` と同じ形の JSON と rev）。API は `/api/data`（GET・PUT。PUT は baseRev がちがえば 409）
+- 端末は `DataSync`（SocialSync の中）。決め方と流れは `src/sync/cloudData.ts`（`decide`・`syncOnce`。テストは `cloudData.test.ts`）。`nurse-triage-cloud` に、最後にそろえた userId・rev・データの指紋を置く。`nurse-triage-pristine` はサンプルで始めたときの指紋（入れ直してログインしたとき、たずねずにサーバーの分を使うため）
+- 保存の形（`Persisted`）を変えるときは、古い形も `toPersisted` で読めるようにする（サーバーには古い端末が置いた分が残る）
 
 ## やらないこと（いまのところ）
 
-- 課題のクラウド同期、時間割のファイルからの取り込み・時間割を使える時間の計算に使うこと、.ics の取り込み（README の「今後やりたいこと」）
-- ログインはプロフィール・フレンドのためだけに使う（`SPEC-social.md`）。課題名・課題の中身はサーバーに送らない
-- 「サンプルに戻す」ボタン・せっていの「すべて消す」（なくした）
+- 時間割のファイルからの取り込み・時間割を使える時間の計算に使うこと、.ics の取り込み（README の「今後やりたいこと」）
+- 課題の中身をフレンドに見せること（フレンドに見せるのはプロフィールと今日の数だけ）
+- 「サンプルに戻す」ボタン・せっていの「すべて消す」・ファイルのバックアップ（なくした）
