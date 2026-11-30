@@ -36,10 +36,10 @@ const counts = (d: Persisted) => `課題 ${d.tasks.length}件・完了 ${d.done.
 export function DataSync() {
   const { isSignedIn, userId, getToken } = useAuth()
   const { state, dispatch } = useStore()
-  const { tasks, done, settings, schedule, today, timetable } = state
+  const { tasks, done, settings, schedule, today, timetable, decks } = state
   const data = useMemo(
-    () => dataOf({ tasks, done, settings, schedule, today, timetable, undo: null }),
-    [tasks, done, settings, schedule, today, timetable],
+    () => dataOf({ tasks, done, settings, schedule, today, timetable, decks, undo: null }),
+    [tasks, done, settings, schedule, today, timetable, decks],
   )
   const hash = useMemo(() => hashData(data), [data])
   const [conflict, setConflict] = useState<{ server: Persisted; rev: number } | null>(null)

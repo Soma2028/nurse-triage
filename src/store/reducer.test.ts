@@ -22,6 +22,7 @@ const base = (): State => ({
   settings: { ...DEFAULT_SETTINGS },
   schedule: {},
   timetable: emptyTimetable(),
+  decks: [],
   undo: null,
 })
 
@@ -99,7 +100,7 @@ describe('initState', () => {
       settings: { ...DEFAULT_SETTINGS, practiceMode: true },
       schedule: {},
     }
-    expect(initState(NOW, p)).toEqual({ ...p, timetable: emptyTimetable(), undo: null })
+    expect(initState(NOW, p)).toEqual({ ...p, timetable: emptyTimetable(), decks: [], undo: null })
   })
 })
 
@@ -231,6 +232,54 @@ describe('reducer: 実習スケジュール', () => {
     expect(s.settings.hoursNormal).toBe(6)
     expect(s.schedule).toEqual({ '2026-11-30': 'practice' }) // 古い印は消す
     expect(s.timetable).toEqual(emptyTimetable())
+    expect(s.decks).toEqual([]) // 一問一答のない古いデータ
     expect(s.undo).toBeNull()
+  })
+})
+
+describe('一問一答', () => {
+  const card = (id: string, known = false) => ({
+    id,
+    q: `問${id}`,
+    a: `答${id}`,
+    ...(known ? { known } : {}),
+  })
+  const withDecks = (): State => ({
+    ...base(),
+    decks: [
+      { id: 'd1', name: '解剖', cards: [card('1'), card('2', true)] },
+      { id: 'd2', name: '薬理', cards: [] },
+    ],
+  })
+
+  it('科目を作る・名前を変える・消す', () => {
+    let s = reducer(base(), { type: 'addDeck', deck: { id: 'd9', name: '生理', cards: [] } })
+    s = reducer(s, { type: 'renameDeck', id: 'd9', name: '生理学' })
+    expect(s.decks).toEqual([{ id: 'd9', name: '生理学', cards: [] }])
+    s = reducer(s, { type: 'removeDeck', id: 'd9' })
+    expect(s.decks).toEqual([])
+  })
+
+  it('問題を足す・直す・ほかの科目へ移す・消す', () => {
+    let s = reducer(withDecks(), { type: 'saveCard', deckId: 'd1', card: card('3') })
+    expect(s.decks[0].cards.map((c) => c.id)).toEqual(['1', '2', '3'])
+    s = reducer(s, { type: 'saveCard', deckId: 'd1', card: { ...card('1'), q: '直した' } })
+    expect(s.decks[0].cards[0].q).toBe('直した')
+    s = reducer(s, { type: 'saveCard', deckId: 'd2', card: card('2') })
+    expect(s.decks[0].cards.map((c) => c.id)).toEqual(['1', '3'])
+    expect(s.decks[1].cards.map((c) => c.id)).toEqual(['2'])
+    s = reducer(s, { type: 'removeCard', deckId: 'd2', cardId: '2' })
+    expect(s.decks[1].cards).toEqual([])
+    // ない科目には足さない
+    expect(reducer(s, { type: 'saveCard', deckId: 'none', card: card('9') })).toBe(s)
+  })
+
+  it('おぼえたの印を付ける・外す・まとめて外す', () => {
+    let s = reducer(withDecks(), { type: 'setKnown', deckId: 'd1', cardId: '1', known: true })
+    expect(s.decks[0].cards.map((c) => c.known)).toEqual([true, true])
+    s = reducer(s, { type: 'setKnown', deckId: 'd1', cardId: '2', known: false })
+    expect(s.decks[0].cards[1]).toEqual(card('2'))
+    s = reducer(s, { type: 'resetKnown', deckId: 'd1' })
+    expect(s.decks[0].cards).toEqual([card('1'), card('2')])
   })
 })

@@ -87,3 +87,19 @@ export interface Timetable {
   /** `${曜日 1=月〜6=土}-${時限 1〜}` → 授業 */
   classes: Record<string, ClassSlot>
 }
+
+/** 一問一答の1問 */
+export interface Card {
+  id: string
+  q: string // 問題
+  a: string // 答え
+  /** 「おぼえた」を押した */
+  known?: boolean
+}
+
+/** 一問一答の科目（問題のまとまり） */
+export interface Deck {
+  id: string
+  name: string
+  cards: Card[]
+}

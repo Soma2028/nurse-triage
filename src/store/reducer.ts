@@ -8,7 +8,7 @@ import {
 } from '../logic/schedule'
 import { emptyTimetable, slotKey } from '../logic/timetable'
 import { addWork, workOf } from '../logic/today'
-import type { ClassSlot, DayKind, Period, Settings, Task, Timetable } from '../types'
+import type { Card, ClassSlot, DayKind, Deck, Period, Settings, Task, Timetable } from '../types'
 import { load, type Persisted } from './storage'
 
 export type UndoKind = 'complete' | 'remove'
@@ -25,6 +25,7 @@ export interface UndoEntry {
 
 export interface State extends Persisted {
   timetable: Timetable
+  decks: Deck[]
   undo: UndoEntry | null
 }
 
@@ -42,6 +43,17 @@ export type Action =
   | { type: 'setClass'; weekday: number; period: number; slot: ClassSlot | null }
   | { type: 'setPeriod'; period: number; time: Period }
   | { type: 'setSaturday'; on: boolean }
+  /** 一問一答の科目を作る・名前を変える・消す（中の問題も消える） */
+  | { type: 'addDeck'; deck: Deck }
+  | { type: 'renameDeck'; id: string; name: string }
+  | { type: 'removeDeck'; id: string }
+  /** 問題を足す・直す。同じ id がほかの科目にあれば、deckId の科目へ移す */
+  | { type: 'saveCard'; deckId: string; card: Card }
+  | { type: 'removeCard'; deckId: string; cardId: string }
+  /** 「おぼえた」の印を付ける・外す */
+  | { type: 'setKnown'; deckId: string; cardId: string; known: boolean }
+  /** 科目の「おぼえた」をすべて外す */
+  | { type: 'resetKnown'; deckId: string }
   /** サーバーに保存してある分を使う。課題・予定・せっていなどを丸ごと置き換える */
   | { type: 'replaceAll'; data: Persisted; now: number }
   | { type: 'undo' }
@@ -203,11 +215,74 @@ export function reducer(state: State, action: Action): State {
     case 'setSaturday':
       return { ...state, timetable: { ...state.timetable, saturday: action.on } }
 
+    case 'addDeck':
+      return { ...state, decks: [...state.decks, action.deck] }
+
+    case 'renameDeck':
+      return {
+        ...state,
+        decks: mapDeck(state.decks, action.id, (d) => ({ ...d, name: action.name })),
+      }
+
+    case 'removeDeck':
+      return { ...state, decks: state.decks.filter((d) => d.id !== action.id) }
+
+    case 'saveCard': {
+      const { deckId, card } = action
+      const target = state.decks.find((d) => d.id === deckId)
+      if (!target) return state
+      const decks = state.decks.map((d) => {
+        if (d.id === deckId) {
+          const i = d.cards.findIndex((c) => c.id === card.id)
+          return {
+            ...d,
+            cards: i < 0 ? [...d.cards, card] : d.cards.map((c) => (c.id === card.id ? card : c)),
+          }
+        }
+        // ほかの科目にあった問題は、そこから外す（科目を移した）
+        return d.cards.some((c) => c.id === card.id)
+          ? { ...d, cards: d.cards.filter((c) => c.id !== card.id) }
+          : d
+      })
+      return { ...state, decks }
+    }
+
+    case 'removeCard':
+      return {
+        ...state,
+        decks: mapDeck(state.decks, action.deckId, (d) => ({
+          ...d,
+          cards: d.cards.filter((c) => c.id !== action.cardId),
+        })),
+      }
+
+    case 'setKnown':
+      return {
+        ...state,
+        decks: mapDeck(state.decks, action.deckId, (d) => ({
+          ...d,
+          cards: d.cards.map((c) => {
+            if (c.id !== action.cardId) return c
+            return action.known ? { ...c, known: true } : withoutKnown(c)
+          }),
+        })),
+      }
+
+    case 'resetKnown':
+      return {
+        ...state,
+        decks: mapDeck(state.decks, action.deckId, (d) => ({
+          ...d,
+          cards: d.cards.map(withoutKnown),
+        })),
+      }
+
     case 'replaceAll':
       return {
         ...action.data,
         schedule: pruneSchedule(action.data.schedule, action.now),
         timetable: action.data.timetable ?? emptyTimetable(),
+        decks: action.data.decks ?? [],
         undo: null,
       }
 
@@ -226,6 +301,7 @@ export function initState(now: number, persisted: Persisted | null = load()): St
       ...persisted,
       schedule: pruneSchedule(persisted.schedule, now),
       timetable: persisted.timetable ?? emptyTimetable(),
+      decks: persisted.decks ?? [],
       undo: null,
     }
   return {
@@ -234,6 +310,17 @@ export function initState(now: number, persisted: Persisted | null = load()): St
     settings: { ...DEFAULT_SETTINGS },
     schedule: {},
     timetable: emptyTimetable(),
+    decks: [],
     undo: null,
   }
+}
+
+/** 「おぼえた」の印を外した問題（保存に known: false を残さない） */
+function withoutKnown(c: Card): Card {
+  return { id: c.id, q: c.q, a: c.a }
+}
+
+/** id の科目だけを f で変える */
+function mapDeck(decks: Deck[], id: string, f: (d: Deck) => Deck): Deck[] {
+  return decks.map((d) => (d.id === id ? f(d) : d))
 }

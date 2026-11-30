@@ -41,6 +41,16 @@ const data: Persisted = {
     saturday: true,
     classes: { '1-1': { name: '解剖学', room: '302' } },
   },
+  decks: [
+    {
+      id: 'd1',
+      name: '解剖',
+      cards: [
+        { id: 'c1', q: '心臓の部屋の数は', a: '4つ', known: true },
+        { id: 'c2', q: '右心房に入る血管', a: '上大静脈・下大静脈' },
+      ],
+    },
+  ],
 }
 
 describe('storage', () => {
@@ -61,7 +71,28 @@ describe('storage', () => {
       'schedule',
       'today',
       'timetable',
+      'decks',
     ])
+  })
+
+  it('一問一答の形がおかしいところは捨てる。ない古いデータは []', () => {
+    const raw = JSON.stringify({
+      ...data,
+      decks: [
+        {
+          id: 'd1',
+          name: '解剖',
+          cards: [{ id: 'c1', q: 'Q', a: 'A', known: 'yes' }, { q: 'no id' }],
+        },
+        { name: 'no id' },
+        null,
+      ],
+    })
+    expect(load(memoryStorage({ [STORAGE_KEY]: raw }))!.decks).toEqual([
+      { id: 'd1', name: '解剖', cards: [{ id: 'c1', q: 'Q', a: 'A' }] },
+    ])
+    const old = JSON.stringify({ ...data, decks: undefined })
+    expect(load(memoryStorage({ [STORAGE_KEY]: old }))!.decks).toEqual([])
   })
 
   it('データがなければ null', () => {

@@ -45,8 +45,8 @@ export function forgetMeta(): void {
 
 /** 保存する分だけを取り出す（localStorage の nurse-triage-v1 と同じ形） */
 export function dataOf(state: State): Persisted {
-  const { tasks, done, settings, schedule, today, timetable } = state
-  return { tasks, done, settings, schedule, today, timetable }
+  const { tasks, done, settings, schedule, today, timetable, decks } = state
+  return { tasks, done, settings, schedule, today, timetable, decks }
 }
 
 /** データの指紋（変わったかどうかを見るだけ。cyrb53） */

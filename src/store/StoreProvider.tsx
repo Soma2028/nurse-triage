@@ -21,10 +21,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const { tasks, done, settings, schedule, today, timetable } = state
+  const { tasks, done, settings, schedule, today, timetable, decks } = state
   useEffect(() => {
-    save({ tasks, done, settings, schedule, today, timetable })
-  }, [tasks, done, settings, schedule, today, timetable])
+    save({ tasks, done, settings, schedule, today, timetable, decks })
+  }, [tasks, done, settings, schedule, today, timetable, decks])
 
   const value = useMemo(() => ({ state, dispatch, now }), [state, now])
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>

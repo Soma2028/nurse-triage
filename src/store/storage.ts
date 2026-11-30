@@ -1,7 +1,7 @@
 import { DEFAULT_SETTINGS, TASK_TYPES } from '../constants'
 import { isDayKey } from '../logic/schedule'
 import { toTimetable } from '../logic/timetable'
-import type { DayKind, DayLog, Schedule, Settings, Task, Timetable } from '../types'
+import type { Card, DayKind, DayLog, Deck, Schedule, Settings, Task, Timetable } from '../types'
 
 export const STORAGE_KEY = 'nurse-triage-v1'
 
@@ -15,6 +15,8 @@ export interface Persisted {
   today?: DayLog
   /** 毎週の時間割（後から追加。古いデータには無いので空の時間割で補う） */
   timetable?: Timetable
+  /** 一問一答（後から追加。古いデータには無いので [] で補う） */
+  decks?: Deck[]
 }
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'>
@@ -93,6 +95,27 @@ function toDayLog(v: unknown): DayLog | undefined {
   return { day: l.day, hours: l.hours }
 }
 
+function toCard(v: unknown): Card | null {
+  const c = v as Record<string, unknown> | null
+  if (!c || typeof c !== 'object') return null
+  if (typeof c.id !== 'string' || typeof c.q !== 'string' || typeof c.a !== 'string') return null
+  const card: Card = { id: c.id, q: c.q, a: c.a }
+  if (c.known === true) card.known = true
+  return card
+}
+
+function toDecks(v: unknown): Deck[] {
+  if (!Array.isArray(v)) return []
+  return v.flatMap((d: Record<string, unknown> | null) => {
+    if (!d || typeof d !== 'object' || typeof d.id !== 'string' || typeof d.name !== 'string')
+      return []
+    const cards = Array.isArray(d.cards)
+      ? d.cards.map(toCard).filter((c): c is Card => c !== null)
+      : []
+    return [{ id: d.id, name: d.name, cards }]
+  })
+}
+
 /** 保存の形のデータを確かめて読む。おかしなところは捨てたり初期値で補ったりする（サーバーに保存してある分を読むときも使う） */
 export function toPersisted(data: unknown): Persisted | null {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return null
@@ -104,6 +127,7 @@ export function toPersisted(data: unknown): Persisted | null {
     schedule: toSchedule(d.schedule),
     today: toDayLog(d.today),
     timetable: toTimetable(d.timetable),
+    decks: toDecks(d.decks),
   }
 }
 
@@ -125,10 +149,10 @@ export function save(
 ): boolean {
   try {
     if (!storage) return false
-    const { tasks, done, settings, schedule, today, timetable } = data
+    const { tasks, done, settings, schedule, today, timetable, decks } = data
     storage.setItem(
       STORAGE_KEY,
-      JSON.stringify({ tasks, done, settings, schedule, today, timetable }),
+      JSON.stringify({ tasks, done, settings, schedule, today, timetable, decks }),
     )
     return true
   } catch {
