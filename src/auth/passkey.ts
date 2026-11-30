@@ -25,13 +25,17 @@ export type AuthError =
 
 export type AuthResult<T> = { ok: true; value: T } | { ok: false; error: AuthError }
 
-/** /api/auth を呼ぶ。token は引き継ぎの間の Clerk のトークン（なければ Cookie だけ） */
+/** 引き継ぎの間の Clerk のトークンを取る関数（Clerk のトークンは1分ほどで切れるので、送るたびに取る） */
+export type ClerkToken = () => Promise<string | null>
+
+/** /api/auth を呼ぶ。clerk があれば、Clerk のトークンも付ける（なければ Cookie だけ） */
 async function call(
   action: string,
   body?: unknown,
-  token?: string | null,
+  clerk?: ClerkToken,
 ): Promise<AuthResult<Record<string, unknown>>> {
   try {
+    const token = clerk ? await clerk() : null
     const res = await fetch(`/api/auth?action=${action}`, {
       method: body === undefined ? 'GET' : 'POST',
       credentials: 'same-origin',
@@ -88,7 +92,6 @@ export interface Prepared {
   challengeId: string
   options: unknown
   at: number
-  clerkToken?: string | null
 }
 
 /** challenge の期限（サーバーは5分。少し早めに取り直す） */
@@ -97,9 +100,9 @@ const FRESH_MS = 4 * 60 * 1000
 /** パスキーを作る・ログインするための challenge を先に受け取る */
 export async function prepare(
   kind: 'register' | 'login',
-  clerkToken?: string | null,
+  clerk?: ClerkToken,
 ): Promise<AuthResult<Prepared>> {
-  const o = await call(kind === 'register' ? 'register-options' : 'login-options', {}, clerkToken)
+  const o = await call(kind === 'register' ? 'register-options' : 'login-options', {}, clerk)
   if (!o.ok) return o
   return {
     ok: true,
@@ -108,27 +111,26 @@ export async function prepare(
       challengeId: String(o.value.challengeId),
       options: o.value.options,
       at: Date.now(),
-      clerkToken,
     },
   }
 }
 
 /** 受け取っておいた challenge がまだ使えればそれを、古ければ取り直す */
-async function fresh(p: Prepared | null, kind: Prepared['kind'], clerkToken?: string | null) {
+async function fresh(p: Prepared | null, kind: Prepared['kind'], clerk?: ClerkToken) {
   if (p && p.kind === kind && Date.now() - p.at < FRESH_MS) return { ok: true as const, value: p }
-  return prepare(kind, clerkToken)
+  return prepare(kind, clerk)
 }
 
 /**
  * パスキーを作る。ログインしていなければ新しいアカウント、していればその人にパスキーを足す。
- * clerkToken は Clerk からの引き継ぎのときだけ。prepared は先に受け取っておいた challenge
+ * clerk は Clerk からの引き継ぎのときだけ。prepared は先に受け取っておいた challenge
  */
 export async function createPasskey(
   prepared: Prepared | null,
-  clerkToken?: string | null,
+  clerk?: ClerkToken,
 ): Promise<AuthResult<Created>> {
   if (!passkeysSupported()) return { ok: false, error: 'unsupported' }
-  const o = await fresh(prepared, 'register', clerkToken)
+  const o = await fresh(prepared, 'register', clerk)
   if (!o.ok) return o
   let response
   try {
@@ -139,7 +141,7 @@ export async function createPasskey(
   const v = await call(
     'register-verify',
     { challengeId: o.value.challengeId, response, device: deviceName() },
-    clerkToken,
+    clerk,
   )
   if (!v.ok) return v
   const userId = String(v.value.userId)

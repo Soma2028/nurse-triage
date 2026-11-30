@@ -8,6 +8,7 @@ import { loadAccountGroups } from './components/accountGroupsLoader'
 import { SettingsScreen } from './components/SettingsScreen'
 import { StudyScreen } from './components/StudyScreen'
 import { SettingsOpener } from './components/settingsOpener'
+import { MigrationGate } from './components/MigrationGate'
 import { TaskSheet } from './components/TaskSheet'
 import { TasksScreen } from './components/TasksScreen'
 import { UndoToast } from './components/UndoToast'
@@ -271,6 +272,9 @@ export default function App() {
           <InviteSheet />
         </Suspense>
       )}
+
+      {/* 前に Clerk（メールのコード）でアカウントを作っていた人に、パスキーへの引き継ぎを案内する */}
+      <MigrationGate />
 
       <RotateNotice />
 

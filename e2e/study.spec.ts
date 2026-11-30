@@ -218,6 +218,8 @@ test('テストの日が近く、まだおぼえていない問題があると�
   page,
 }) => {
   await page.goto('/')
+  // アプリが起動して、はじめの保存を済ませてから入れる（先に入れると、はじめの保存で上書きされる）
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   // 3日後にテストの日、まだおぼえていない問題が2問（1問はおぼえた）
   await page.evaluate(() => {
     const d = new Date()

@@ -3,7 +3,6 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
-import { loadClerkKey } from './social/config.ts'
 import { inviteCodeInUrl, takeInviteFromUrl } from './social/invite.ts'
 import { Root } from './Root.tsx'
 import { FirstRunGate } from './FirstRunGate.tsx'
@@ -35,16 +34,6 @@ const install = installTarget({
   standalone,
 })
 
-// ログインの機能（Clerk）は、公開キーが取れたときだけ読み込む。
-// 取れなくても、読み込めなくても、課題・カレンダー・通知はいつもどおり使える
-const clerkKey = await loadClerkKey()
-const SocialRoot = clerkKey
-  ? await import('./social/SocialRoot.tsx').then(
-      (m) => m.SocialRoot,
-      () => null,
-    )
-  : null
-
 const app = (
   <StoreProvider>
     <FirstRunGate firstRun={firstRun}>
@@ -57,13 +46,8 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     {/* 「視差効果を減らす」の人には、動きを控えめにする */}
     <MotionConfig reducedMotion="user">
-      {SocialRoot && clerkKey ? (
-        <SocialRoot clerkKey={clerkKey}>
-          <Root inviteCode={invitePageCode} install={install} app={app} />
-        </SocialRoot>
-      ) : (
-        <Root inviteCode={invitePageCode} install={install} app={app} />
-      )}
+      {/* ログインはパスキー（Clerk は使わない）。前の Clerk のアカウントの引き継ぎだけ、App の MigrationGate が読み込む */}
+      <Root inviteCode={invitePageCode} install={install} app={app} />
     </MotionConfig>
   </StrictMode>,
 )
