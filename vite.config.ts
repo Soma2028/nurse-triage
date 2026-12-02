@@ -92,6 +92,20 @@ function e2eApi(): Plugin {
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss(), pdfjsAssets(), e2eApi()],
+  build: {
+    rolldownOptions: {
+      output: {
+        // main の JS を 500kB 未満に保つため、大きなライブラリを別のファイルに分ける
+        // （Vite 8.4 から、何も決めないと framer-motion が main に入るようになった）
+        codeSplitting: {
+          groups: [
+            { name: 'motion', test: /node_modules[\\/](framer-motion|motion-dom|motion-utils)[\\/]/ },
+            { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+          ],
+        },
+      },
+    },
+  },
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts', 'api/**/*.test.ts'],
