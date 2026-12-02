@@ -278,11 +278,17 @@ export function sqlSocialDb(sql: SqlTag): SocialDb {
 
   /** テーブルや列がないエラーが出たら、次は調べ直す（覚えている有る無しが古いかもしれない） */
   const run = async <T>(f: (s: Schema) => Promise<T>): Promise<T> => {
+    // 覚えている有る無しを使うか（調べたばかりなら、断っても調べ直さない）
+    const remembered = cache !== null && Date.now() - cache.at <= SCHEMA_TTL_MS
     try {
       return await f(await schema())
     } catch (e) {
-      // テーブルや列がない・まだないと断った：SQL を実行したあとすぐ使えるよう、次は調べ直す
-      if (e instanceof NotReadyError || MISSING.has((e as { code?: string }).code ?? '')) {
+      if (e instanceof NotReadyError) {
+        cache = null
+        // 「ない」と覚えていたせいで断った：SQL を実行した直後かもしれないので、調べ直して1回だけやり直す
+        // （NotReadyError はどの操作でも書き込みの前に出すので、やり直しても二重にならない）
+        if (remembered) return run(f)
+      } else if (MISSING.has((e as { code?: string }).code ?? '')) {
         cache = null
       }
       throw e

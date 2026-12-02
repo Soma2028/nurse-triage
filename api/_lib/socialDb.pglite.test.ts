@@ -150,6 +150,14 @@ describe('SQL（新しい SQL をまだ実行していないとき）', () => {
     expect((await postFriends('tb', { action: 'block', userId: 'user_a' }, deps)).status).toBe(200)
     expect((await friends('tb')).blocked.map((p) => p.nickname)).toEqual(['あおい'])
   })
+
+  it('「ない」と覚えている間に SQL を実行しても、最初の操作から断らない', async () => {
+    const { pg, deps, profile, befriend } = await setup(['001_init.sql', '002_social.sql'])
+    await profile('ta', 'あおい')
+    await befriend() // ここで有る無しを調べて「ブロックのテーブルはない」と覚える
+    await pg.exec(migration('003_blocks.sql'))
+    expect((await postFriends('tb', { action: 'block', userId: 'user_a' }, deps)).status).toBe(200)
+  })
 })
 
 describe('SQL（課題・予定・せっていの保存）', () => {
