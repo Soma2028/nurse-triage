@@ -1,6 +1,7 @@
 import { useState, type CSSProperties } from 'react'
 import { TRIAGE_STYLE } from '../constants'
 import type { Analysed } from '../types'
+import { sliderInputStep, snapProgress } from '../logic/progress'
 import { formatDue, formatHours, formatRemaining } from '../utils/format'
 import { Phrase } from './Phrase'
 
@@ -21,14 +22,19 @@ export function Reason({ a }: { a: Analysed }) {
     )
   }
   const showShortage = Math.round(shortage * 10) >= 1
-  // 単体でも足りないのか、他の課題と合わせると足りないのか
-  const shortText =
-    remain > avail
-      ? `このままだと${formatHours(shortage)}足りない`
-      : `ほかの課題と合わせると${formatHours(shortage)}足りない`
+  // 先に締切が来る課題で使う時間（足りない時間 ＝ この課題 ＋ 先の課題 − 使える時間）。
+  // これを出さないと「4.5h − 4h なのに 2.7h 足りない」と見えて、数が合わない
+  const ahead = showShortage ? shortage + avail - remain : 0
+  const showAhead = Math.round(ahead * 10) >= 1
+  const shortText = `このままだと${formatHours(shortage)}足りない`
   return (
     <>
       <span className="block">{head}</span>
+      {showAhead && (
+        <span className="block">
+          <Phrase text={`先に締切が来る課題で約${formatHours(ahead)}使う`} />
+        </span>
+      )}
       <span className="block">
         <Phrase text={`締切までに使えるのは約${formatHours(avail)}`} />
       </span>
@@ -87,9 +93,6 @@ export function TaskMeta({ a }: { a: Analysed }) {
   )
 }
 
-/** スライダーのきざみ（%） */
-const SLIDER_STEP = 25
-
 /**
  * 進み具合のスライダー（25% きざみ）。動かしている間は表示だけ変え、指を離したら保存する。
  * 100% にすると完了になる（元に戻せる）。ホームのつぎにやる・課題のくわしいページで共通。色はタッグの色
@@ -108,7 +111,8 @@ export function ProgressSlider({
     setDraft(null)
   }
   const style = {
-    '--pct': `${value}%`,
+    // つまみ（28px）の真ん中まで塗る。ただの % だと、少しのときに塗りがつまみの下に隠れる
+    '--pct': `calc(14px + (100% - 28px) * ${value / 100})`,
     '--fill': `var(--color-tag-${a.triage})`,
   } as CSSProperties
 
@@ -118,13 +122,13 @@ export function ProgressSlider({
         type="range"
         min={0}
         max={100}
-        step={SLIDER_STEP}
+        step={sliderInputStep(value)}
         value={value}
         aria-label="進捗"
         aria-valuetext={`${value}%`}
         className="ui-range min-w-0 flex-1"
         style={style}
-        onChange={(e) => setDraft(Number(e.target.value))}
+        onChange={(e) => setDraft(snapProgress(Number(e.target.value), value))}
         onPointerUp={commit}
         onTouchEnd={commit}
         onKeyUp={commit}

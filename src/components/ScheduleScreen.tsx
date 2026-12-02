@@ -190,7 +190,10 @@ function MonthGrid({
                   aria-hidden
                   className={`size-2 shrink-0 rounded-full ${TRIAGE_STYLE[a.triage].dot}`}
                 />
-                <span className="truncate text-ink">{a.task.title}</span>
+                {/* 「…」を付けず端で切り、狭いマスでも2文字ほど見せる */}
+                <span className="min-w-0 overflow-hidden whitespace-nowrap text-ink">
+                  {a.task.title}
+                </span>
               </span>
             ))}
             {more > 0 && (

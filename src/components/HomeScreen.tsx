@@ -101,7 +101,7 @@ function NextCard({
   const { task, ms } = a
   const short = ms >= 0 && Math.round(a.shortage * 10) >= 1
   return (
-    <article className="ui-card ui-card-raised flex h-full overflow-hidden" aria-label={task.title}>
+    <article className="ui-card ui-card-raised flex overflow-hidden" aria-label={task.title}>
       <TriageTag a={a} rank={rank} />
       <div className="flex min-w-0 flex-1 flex-col px-4 py-4">
         <button
@@ -131,7 +131,7 @@ function NextCard({
             <b className="mt-3 text-sm text-ink">時間が約{formatHours(a.shortage)}足りない</b>
           )}
         </button>
-        <div className="mt-auto -mb-1 -ml-1 flex flex-wrap items-center gap-2 pt-4">
+        <div className="-mb-1 -ml-1 flex flex-wrap items-center gap-2 pt-4">
           <button
             type="button"
             onClick={onAdvance}
@@ -194,7 +194,19 @@ function StudyLine({ nudge, onOpen }: { nudge: StudyNudge; onOpen: () => void })
       className="-ml-2 inline-flex min-h-11 max-w-full items-center gap-1 rounded-full px-2 text-left text-sm text-ink-muted transition hover:bg-surface"
     >
       <BookOpenCheck aria-hidden className="size-4 shrink-0" strokeWidth={2.25} />
-      <span className="truncate">{text}</span>
+      {/* 狭い画面では「・」のあとで折り返す（「まだ12問」を切らない） */}
+      <span className="min-w-0">
+        {text.split('・').map((part, i) => (
+          <span key={i}>
+            {i > 0 && (
+              <>
+                ・<wbr />
+              </>
+            )}
+            <span className="whitespace-nowrap">{part}</span>
+          </span>
+        ))}
+      </span>
       <ChevronRight aria-hidden className="size-4 shrink-0" />
     </button>
   )
@@ -298,7 +310,7 @@ function NextCarousel({
         onScroll={onScroll}
         aria-roledescription="カルーセル"
         aria-label="つぎにやる課題"
-        className={`ui-no-scrollbar flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain ${
+        className={`ui-no-scrollbar flex items-start snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain ${
           many
             ? '-mx-[max(16px,env(safe-area-inset-left))] scroll-px-[max(16px,env(safe-area-inset-left))] px-[max(16px,env(safe-area-inset-left))] wide:mx-0 wide:scroll-px-0 wide:px-0'
             : ''

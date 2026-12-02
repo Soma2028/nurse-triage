@@ -63,7 +63,7 @@ export function TaskDetail({
       {/* せっていのアカウントのページと同じ、行の一覧 */}
       <Group>
         <LinkRow icon={Pencil} label="編集する" onClick={onEdit} />
-        <LinkRow icon={Trash2} label="削除する" danger onClick={onRemove} />
+        <LinkRow icon={Trash2} label="削除する" onClick={onRemove} />
       </Group>
     </div>
   )
