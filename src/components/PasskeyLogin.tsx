@@ -27,7 +27,7 @@ type Step =
   | { kind: 'recover' }
   /** 復元コードで入った：新しいパスキーを作ってもらう */
   | { kind: 'recover-new' }
-  /** 復元のあと：ほかのパスキーとほかの端末のログインを無効にするか */
+  /** 復元のあと：ほかの端末のログインを切るか（なくしたパスキーは、新しいパスキーと置きかわって使えなくなった） */
   | { kind: 'revoke'; passkeyId: string; code: string | undefined }
   /** 復元コードを見せる（一度だけ） */
   | { kind: 'code'; code: string }
@@ -164,8 +164,8 @@ export function PasskeyLogin({ onDone }: { onDone: () => void }) {
     return (
       <div className="ui-text flex flex-col gap-4">
         <p className="px-4 text-sm leading-6 text-ink">
-          <b className="block text-base">ほかのパスキーとほかの端末のログインを無効にする？</b>
-          <Phrase text="iPhone をなくしたときは、無効にしてね。" />
+          <b className="block text-base">ほかの端末のログインを切る？</b>
+          <Phrase text="前のパスキーは、もう使えなくなったよ。iPhone をなくしたときは、ログインも切ってね。" />
         </p>
         {errorLine}
         <button
@@ -174,7 +174,7 @@ export function PasskeyLogin({ onDone }: { onDone: () => void }) {
           disabled={busy}
           className={primaryBtn}
         >
-          無効にする
+          切る
         </button>
         <button
           type="button"
@@ -193,7 +193,7 @@ export function PasskeyLogin({ onDone }: { onDone: () => void }) {
       <div className="ui-text flex flex-col gap-4">
         <p className="px-4 text-sm leading-6 text-ink">
           <b className="block text-base">復元コードで入ったよ</b>
-          <Phrase text="この端末で使う、新しいパスキーを作ってね。" />
+          <Phrase text="この端末で使う、新しいパスキーを作ってね。前のパスキーと置きかわるよ。" />
         </p>
         {errorLine}
         <button type="button" onClick={create} disabled={busy} className={primaryBtn}>

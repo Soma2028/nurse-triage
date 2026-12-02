@@ -1,14 +1,11 @@
-import { ChevronRight, KeyRound, LogIn, Plus, UserRound, Users } from 'lucide-react'
+import { ChevronRight, KeyRound, LogIn, UserRound, Users } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   AUTH_ERROR_TEXT,
-  createPasskey,
   deletePasskey,
   listPasskeys,
   newRecoveryCode,
-  prepare,
   type PasskeyInfo,
-  type Prepared,
 } from '../auth/passkey'
 import { signOut, useAuth } from '../auth/session'
 import { forgetMeta } from '../sync/cloudData'
@@ -27,6 +24,7 @@ import { Group, LinkRow, Row } from './Group'
 import { ProfileForm } from './ProfileForm'
 import { CodeCopy } from './CodeCopy'
 import { PasskeyLogin } from './PasskeyLogin'
+import { Phrase } from './Phrase'
 import { Sheet } from './Sheet'
 
 const rowBtn =
@@ -322,7 +320,7 @@ function passkeyDates(p: PasskeyInfo) {
 }
 
 /**
- * せっていのアカウントのページ：パスキー（一覧・足す・消す。最後の1つは消せない）・
+ * せっていのアカウントのページ：パスキー（1人1つまで。前に2つ以上作った人は、1つになるまで消せる）・
  * 復元コードを作り直す・ログアウト・退会（どれももう一度たずねる）
  */
 export function AccountPage({ onGone }: { onGone: () => void }) {
@@ -331,8 +329,6 @@ export function AccountPage({ onGone }: { onGone: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [passkeys, setPasskeys] = useState<PasskeyInfo[] | null>(null)
-  // パスキーを足すときの challenge（iPhone は押してすぐでないとパスキーの画面を出さないので、先に受け取る）
-  const [ready, setReady] = useState<Prepared | null>(null)
   const close = () => {
     setConfirm(null)
     setError(null)
@@ -347,22 +343,10 @@ export function AccountPage({ onGone }: { onGone: () => void }) {
     if (!isSignedIn) return
     let alive = true
     void listPasskeys().then((list) => alive && setPasskeys(list))
-    void prepare('register').then((r) => alive && setReady(r.ok ? r.value : null))
     return () => {
       alive = false
     }
   }, [isSignedIn])
-
-  const addPasskey = async () => {
-    setError(null)
-    setBusy(true)
-    const r = await createPasskey(ready)
-    setBusy(false)
-    setReady(null)
-    void prepare('register').then((x) => setReady(x.ok ? x.value : null))
-    if (!r.ok) return setError(AUTH_ERROR_TEXT[r.error])
-    setPasskeys(await listPasskeys())
-  }
 
   const removePasskey = async (p: PasskeyInfo) => {
     setBusy(true)
@@ -427,13 +411,6 @@ export function AccountPage({ onGone }: { onGone: () => void }) {
               </button>
             ))
           )}
-          <LinkRow
-            icon={Plus}
-            label="パスキーを足す"
-            chevron={false}
-            disabled={busy}
-            onClick={addPasskey}
-          />
         </Group>
         {error && confirm === null && (
           <p role="alert" className="-mt-4 px-4 text-sm font-bold text-danger">
@@ -462,7 +439,9 @@ export function AccountPage({ onGone }: { onGone: () => void }) {
           <div className="flex flex-col gap-4">
             <p className="text-sm leading-6 text-ink">{passkeyDates(confirm.passkey)}</p>
             {only ? (
-              <p className="text-sm leading-6 text-ink">最後のパスキーは消せないよ。</p>
+              <p className="ui-text text-sm leading-6 text-ink">
+                <Phrase text="パスキーは1つだけだよ。なくしたときは、復元コードで入って作り直してね。" />
+              </p>
             ) : (
               <>
                 <p className="text-sm leading-6 text-ink">

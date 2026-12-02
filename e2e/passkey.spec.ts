@@ -46,13 +46,14 @@ test('パスキーでアカウントを作り、ログアウト・ログイン�
     .getByRole('button', { name: '閉じる' })
     .click()
 
-  // アカウントのページ：パスキーが1つ。最後の1つは消せない
+  // アカウントのページ：パスキーは1つだけ（足すボタンはない）。消せない
   await page.getByRole('button', { name: /^アカウント/ }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'アカウント' })).toBeVisible()
   const passkeyRow = page.getByRole('button', { name: /パソコン.*作った日/ })
   await expect(passkeyRow).toHaveCount(1)
+  await expect(page.getByRole('button', { name: 'パスキーを足す' })).toHaveCount(0)
   await passkeyRow.click()
-  await expect(page.getByText('最後のパスキーは消せないよ。')).toBeVisible()
+  await expect(page.getByText(/パスキーは1つだけだよ/)).toBeVisible()
   await page.getByRole('dialog').getByRole('button', { name: '閉じる', exact: true }).last().click()
 
   // ログアウト → パスキーでログイン
@@ -88,9 +89,9 @@ test('パスキーでアカウントを作り、ログアウト・ログイン�
   await sheet.getByLabel('復元コード').fill(code.toLowerCase())
   await sheet.getByRole('button', { name: '入る' }).click()
   await sheet.getByRole('button', { name: '新しいパスキーを作る' }).click()
-  // ほかのパスキーとほかの端末のログインを無効にする
-  await expect(sheet.getByText('ほかのパスキーとほかの端末のログインを無効にする？')).toBeVisible()
-  await sheet.getByRole('button', { name: '無効にする' }).click()
+  // 前のパスキーは置きかわった。ほかの端末のログインも切る
+  await expect(sheet.getByText('ほかの端末のログインを切る？')).toBeVisible()
+  await sheet.getByRole('button', { name: '切る', exact: true }).click()
   // 新しい復元コード（前のとはちがう）
   const code2 = (await sheet.getByText(/^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/).textContent())!
   expect(code2).not.toBe(code)
@@ -100,7 +101,7 @@ test('パスキーでアカウントを作り、ログアウト・ログイン�
     .getByRole('button', { name: '閉じる' })
     .click()
 
-  // パスキーは新しい1つだけ（なくした分は無効になった）。古い復元コードは使えない
+  // パスキーは新しい1つだけ（なくした分は置きかわった）。古い復元コードは使えない
   await page.getByRole('button', { name: /^アカウント/ }).click()
   await expect(page.getByRole('button', { name: /パソコン.*作った日/ })).toHaveCount(1)
   const old = await page.evaluate(async (c) => {

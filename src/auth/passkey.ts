@@ -18,6 +18,7 @@ export type AuthError =
   | 'unsupported' // この端末ではパスキーを使えない
   | 'unknown_passkey' // 消したパスキー・ほかのアプリのパスキー
   | 'wrong_code' // 復元コードがちがう
+  | 'passkey_exists' // パスキーはもうある（1人1つまで）
   | 'rate_limited'
   | 'not_ready' // サーバーの準備中（SQL をまだ実行していない）
   | 'offline'
@@ -50,7 +51,9 @@ async function call(
     const e = data.error
     if (res.status === 429) return { ok: false, error: 'rate_limited' }
     if (res.status === 503) return { ok: false, error: 'not_ready' }
-    if (e === 'unknown_passkey' || e === 'wrong_code') return { ok: false, error: e }
+    if (e === 'unknown_passkey' || e === 'wrong_code' || e === 'passkey_exists') {
+      return { ok: false, error: e }
+    }
     return { ok: false, error: 'failed' }
   } catch {
     return { ok: false, error: 'offline' }
@@ -122,7 +125,7 @@ async function fresh(p: Prepared | null, kind: Prepared['kind'], clerk?: ClerkTo
 }
 
 /**
- * パスキーを作る。ログインしていなければ新しいアカウント、していればその人にパスキーを足す。
+ * パスキーを作る。ログインしていなければ新しいアカウント。Clerk からの引き継ぎ・復元コードで入ったあとは、その人のパスキー（1人1つまで）。
  * clerk は Clerk からの引き継ぎのときだけ。prepared は先に受け取っておいた challenge
  */
 export async function createPasskey(
@@ -180,7 +183,7 @@ export async function recoverWithCode(code: string): Promise<AuthResult<string>>
   return { ok: true, value: userId }
 }
 
-/** keepPasskeyId 以外のパスキーと、この端末以外のログインを無効にする */
+/** この端末以外のログインを切る（keepPasskeyId 以外のパスキーがあれば、それも消す） */
 export async function revokeOthers(keepPasskeyId: string): Promise<boolean> {
   return (await call('revoke-others', { id: keepPasskeyId })).ok
 }
@@ -216,8 +219,9 @@ export async function newRecoveryCode(): Promise<string | null> {
 export const AUTH_ERROR_TEXT: Record<AuthError, string | null> = {
   cancelled: null, // 自分で閉じたときは何も言わない
   unsupported: 'この端末ではパスキーを使えないみたい。iPhone はホーム画面のアプリから試してね。',
-  unknown_passkey: 'このパスキーは使えなくなっているよ。ほかのパスキーか、復元コードで入ってね。',
+  unknown_passkey: 'このパスキーは使えなくなっているよ。復元コードで入ってね。',
   wrong_code: '復元コードがちがうみたい。もう一度確かめてね。',
+  passkey_exists: 'パスキーはもう作ってあるよ。パスキーでログインしてね。',
   rate_limited: '何度も試したので、少し時間をおいてからにしてね。',
   not_ready: 'いまは準備中だよ。少し時間をおいて試してね。',
   offline: 'つながらなかったよ。電波のいいところで、もう一度試してね。',

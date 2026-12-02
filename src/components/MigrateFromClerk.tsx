@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import {
   AUTH_ERROR_TEXT,
   createPasskey,
+  loginWithPasskey,
   prepare,
   type ClerkToken,
   type Prepared,
@@ -33,6 +34,9 @@ export function MigrateFromClerk({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [ready, setReady] = useState<Prepared | null>(null)
+  // ほかの端末で引き継ぎ済み（パスキーはもうある）：作らずに、そのパスキーでログインしてもらう
+  const [hasPasskey, setHasPasskey] = useState(false)
+  const [loginReady, setLoginReady] = useState<Prepared | null>(null)
   const clerk: ClerkToken = () => getToken()
 
   // Clerk でログイン中なら、パスキーを作る challenge を先に受け取る（iPhone は押してすぐでないと断るため）
@@ -51,10 +55,28 @@ export function MigrateFromClerk({ onClose }: { onClose: () => void }) {
     const r = await createPasskey(ready, clerk)
     setBusy(false)
     setReady(null)
-    if (!r.ok) return setError(AUTH_ERROR_TEXT[r.error])
+    if (!r.ok) {
+      if (r.error === 'passkey_exists') {
+        setHasPasskey(true)
+        // iPhone は押してすぐでないとパスキーの画面を出さないので、ログインの challenge を先に受け取る
+        void prepare('login').then((x) => setLoginReady(x.ok ? x.value : null))
+      }
+      return setError(AUTH_ERROR_TEXT[r.error])
+    }
     markMigrated()
     if (r.value.recoveryCode) setStep({ code: r.value.recoveryCode, userId: r.value.userId })
     else finish(r.value.userId)
+  }
+
+  const login = async () => {
+    setBusy(true)
+    setError(null)
+    const r = await loginWithPasskey(loginReady)
+    setBusy(false)
+    setLoginReady(null)
+    if (!r.ok) return setError(AUTH_ERROR_TEXT[r.error])
+    markMigrated()
+    finish(r.value)
   }
 
   /** 引き継ぎ終わり：画面をパスキーのログインにして、Clerk からはログアウトする */
@@ -95,7 +117,11 @@ export function MigrateFromClerk({ onClose }: { onClose: () => void }) {
               <Phrase text={error} />
             </p>
           )}
-          {isSignedIn ? (
+          {hasPasskey ? (
+            <button type="button" onClick={login} disabled={busy} className={primaryBtn}>
+              パスキーでログイン
+            </button>
+          ) : isSignedIn ? (
             <button type="button" onClick={create} disabled={busy} className={primaryBtn}>
               パスキーを作る
             </button>

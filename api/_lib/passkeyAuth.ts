@@ -87,6 +87,11 @@ export function deviceName(userAgent: string): string {
 
 const fail = (status: number, error: string): AuthResult => ({ status, body: { error } })
 const UNAUTHORIZED = fail(401, 'unauthorized')
+/** パスキーはもうある（1人1つまで。なくしたら復元コードで入って作り直す） */
+const PASSKEY_EXISTS = fail(409, 'passkey_exists')
+
+/** 復元コードで入った（パスキーなしの）セッション。新しいパスキーで、なくしたパスキーを置きかえられる */
+const recovering = (c: Caller) => c.kind === 'session' && c.passkeyId === null
 
 const registerVerifySchema = z.object({
   challengeId: z.string().min(1).max(100),
@@ -159,9 +164,11 @@ export async function authAction(
       const site = rp(deps.origin)
       if (!site) return fail(403, 'forbidden')
       if (!(await allowed(deps.limiter, 'auth', deps.ip))) return RATE_LIMITED
-      // ログイン中ならその人にパスキーを足す。していなければ新しいアカウント
+      // ログイン中ならその人のパスキーを作る。していなければ新しいアカウント
       const userId = me ?? `u_${base64url(randomBytes(12))}`
       const existing = me ? await db.listPasskeys(me) : []
+      // パスキーは1人1つまで。作り直せるのは、復元コードで入ったとき（なくしたパスキーと置きかえる）だけ
+      if (existing.length > 0 && !recovering(caller)) return PASSKEY_EXISTS
       const options = await webauthn.generateRegistrationOptions({
         rpName: RP_NAME,
         rpID: site.rpID,
@@ -210,6 +217,8 @@ export async function authAction(
       if (!verified.verified || !verified.registrationInfo) return fail(400, 'verify')
       const { credential } = verified.registrationInfo
       const userId = ch.userId
+      // options のあとに別の端末で作っていたときも断る
+      if (!recovering(caller) && (await db.listPasskeys(userId)).length > 0) return PASSKEY_EXISTS
       await db.ensureUser(userId)
       await db.addPasskey({
         id: credential.id,
@@ -219,16 +228,17 @@ export async function authAction(
         counter: credential.counter,
         transports: credential.transports ?? [],
       })
+      // 復元コードで入ったとき：なくしたパスキーと置きかえる（パスキーは1人1つまで）
+      if (recovering(caller)) await db.deleteOtherPasskeys(userId, credential.id)
       // 新しいアカウント・Clerk からの引き継ぎ・復元コードで入ったあと：復元コードを出す
-      const needsCode =
-        caller.kind !== 'session' || (caller.kind === 'session' && caller.passkeyId === null)
-      const recoveryCode = needsCode ? await issueRecoveryCode(db, userId) : undefined
+      // （ログイン中にパスキーを作るのは、この3つのときだけ。1つまでなので、ほかにはない）
+      const recoveryCode = await issueRecoveryCode(db, userId)
       // まだ自前のセッションがなければ（新しいアカウント・引き継ぎ）、ログインさせる
       const token =
         caller.kind === 'session' ? undefined : await startSession(db, userId, credential.id, now)
       return {
         status: 200,
-        body: { userId, passkeyId: credential.id, ...(recoveryCode ? { recoveryCode } : {}) },
+        body: { userId, passkeyId: credential.id, recoveryCode },
         ...(token ? { setSession: token } : {}),
       }
     }

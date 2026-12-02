@@ -206,16 +206,29 @@ describe('パスキーでログイン', () => {
 })
 
 describe('パスキーの一覧と削除', () => {
-  it('ログイン中に足したパスキーには、復元コードも新しいセッションも出さない', async () => {
+  it('パスキーは1人1つまで。ログイン中に2つ目は作れない', async () => {
     const t = setup()
     const r = await t.register({ kind: 'none' }, 'pk1')
     const caller = await t.asSession(r.setSession!)
-    const added = await t.register(caller, 'pk2')
-    expect(added.status).toBe(200)
-    expect(added.body.recoveryCode).toBeUndefined()
-    expect(added.setSession).toBeUndefined()
+    const o = await authAction('register-options', {}, t.deps(caller))
+    expect(o).toMatchObject({ status: 409, body: { error: 'passkey_exists' } })
     const list = await authAction('passkeys', undefined, t.deps(caller))
-    expect((list.body.passkeys as { id: string }[]).map((p) => p.id)).toEqual(['pk1', 'pk2'])
+    expect((list.body.passkeys as { id: string }[]).map((p) => p.id)).toEqual(['pk1'])
+  })
+
+  it('options のあとに別の端末でパスキーを作っていたら、あとの方は断る', async () => {
+    const t = setup()
+    const caller: Caller = { kind: 'clerk', userId: 'user_abc' }
+    const o1 = await authAction('register-options', {}, t.deps(caller))
+    expect((await t.register(caller, 'pkA')).status).toBe(200)
+    const b = o1.body as { challengeId: string; options: { challenge: string } }
+    const r = await authAction(
+      'register-verify',
+      { challengeId: b.challengeId, response: { id: 'pkB', challenge: b.options.challenge } },
+      t.deps(caller),
+    )
+    expect(r).toMatchObject({ status: 409, body: { error: 'passkey_exists' } })
+    expect([...t.passkeys.keys()]).toEqual(['pkA'])
   })
 
   it('ほかの人の challenge で、自分のアカウントにパスキーは足せない', async () => {
@@ -223,7 +236,9 @@ describe('パスキーの一覧と削除', () => {
     const a = await t.register({ kind: 'none' }, 'pkA')
     const b = await t.register({ kind: 'none' }, 'pkB')
     const callerA = await t.asSession(a.setSession!)
-    const callerB = await t.asSession(b.setSession!)
+    // B は復元コードで入った（パスキーを作り直せる）
+    const recB = await authAction('recover', { code: b.body.recoveryCode }, t.deps())
+    const callerB = await t.asSession(recB.setSession!)
     const o = await authAction('register-options', {}, t.deps(callerB))
     const { challengeId, options } = o.body as {
       challengeId: string
@@ -237,11 +252,18 @@ describe('パスキーの一覧と削除', () => {
     expect(r.body).toEqual({ error: 'challenge' })
   })
 
-  it('消せる。最後の1つは消せない。ほかの人のものは消せない', async () => {
+  it('（1つまでにする前に2つ作った人）消せる。最後の1つは消せない。ほかの人のものは消せない', async () => {
     const t = setup()
     const r = await t.register({ kind: 'none' }, 'pk1')
     const caller = await t.asSession(r.setSession!)
-    await t.register(caller, 'pk2')
+    await t.db.addPasskey({
+      id: 'pk2',
+      userId: r.body.userId as string,
+      name: 'Mac',
+      publicKey: 'AQID',
+      counter: 0,
+      transports: [],
+    })
     const other = await t.register({ kind: 'none' }, 'pkX')
     expect((await authAction('delete-passkey', { id: 'pkX' }, t.deps(caller))).status).toBe(404)
     expect((await authAction('delete-passkey', { id: 'pk1' }, t.deps(caller))).status).toBe(200)
@@ -277,13 +299,18 @@ describe('復元コード', () => {
     expect((await authAction('recover', { code }, t.deps())).status).toBe(401)
   })
 
-  it('入ったあと「ほかを無効にする」と、ほかのパスキーとほかの端末のセッションが消える', async () => {
+  it('入って新しいパスキーを作ると、なくしたパスキーと置きかわる。「ほかを無効にする」と、ほかの端末のセッションが消える', async () => {
     const t = setup()
     const r = await t.register({ kind: 'none' }, 'pkLost')
     const lostPhone = r.setSession!
     const rec = await authAction('recover', { code: r.body.recoveryCode }, t.deps())
     const caller = await t.asSession(rec.setSession!)
-    await t.register(caller, 'pkNew')
+    expect((await t.register(caller, 'pkNew')).status).toBe(200)
+    // パスキーは1つまでなので、なくした方はもう使えない
+    expect([...t.passkeys.keys()]).toEqual(['pkNew'])
+    expect((await t.login('pkLost')).body).toEqual({ error: 'unknown_passkey' })
+    // なくした iPhone のログインは、まだ残っている（選べば切れる）
+    expect(await t.asSession(lostPhone)).toMatchObject({ kind: 'session' })
     // 自分のものでないパスキーは「残す」に選べない
     expect((await authAction('revoke-others', { id: 'nope' }, t.deps(caller))).status).toBe(400)
     expect((await authAction('revoke-others', { id: 'pkNew' }, t.deps(caller))).status).toBe(200)
@@ -320,6 +347,17 @@ describe('Clerk からの引き継ぎ', () => {
     expect(r.setSession).toMatch(/^nts_/)
     expect(t.users.has('user_abc')).toBe(true)
     expect((await t.login('pk1')).body.userId).toBe('user_abc')
+  })
+
+  it('別の端末で引き継ぎ済み（パスキーがある）なら、もう作れない', async () => {
+    const t = setup()
+    await t.register({ kind: 'clerk', userId: 'user_abc' }, 'pk1')
+    const o = await authAction(
+      'register-options',
+      {},
+      t.deps({ kind: 'clerk', userId: 'user_abc' }),
+    )
+    expect(o).toMatchObject({ status: 409, body: { error: 'passkey_exists' } })
   })
 
   it('ログインしていない人は、Clerk の ID のアカウントを作れない', async () => {

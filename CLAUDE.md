@@ -88,6 +88,7 @@
 - プロフィールはログインしなくても作れる（`localProfile.ts`、端末の中だけ）。ログイン中は `useMyProfile`（`/api/profile`）がもとで、端末の分をそろえる。写真は端末で 192px の JPEG に縮めた data URL（`photo.ts`）を profiles.photo に置く。`Avatar` は写真があれば写真、なければ絵。`zoomable` を付けると写真をタップで大きく見られる（行全体が押せる場所では付けない）
 - 自分のプロフィールは `useMyProfile`（`/api/profile`）。localStorage にも置き、次に開いたときに読み込みを待たずに出す。ログインした直後でプロフィールがなければ、作るシートを開く
 - **ログインはパスキー**（2026-11-30 に Clerk から変えた。Clerk の本番には有料のドメインが要るため）。くわしくは `SPEC-social.md` の 2章。パスキーは `nurse-triage-amber.vercel.app` にひもづく（ドメインを変えたら全員作り直し）
+  - **パスキーは1人1つまでと復元コード**（ユーザーが決めた。2026-12-02）。足すボタンはない。なくしたら復元コードで入って作り直し、前のパスキーと置きかわる（`passkeyAuth.ts` の `recovering`）。復元コードはパスキーをなくしたときのただ1つの道なので外さない
   - 端末：`src/auth/session.ts` の `useAuth()`（Clerk の useAuth と同じ形）・`src/auth/passkey.ts`（`prepare` で challenge を先に受け取る。iPhone は押してすぐでないとパスキーの画面を出さない）・`PasskeyLogin`（作る・ログイン・復元コード）。「ログイン中」にするのは復元コードを見せ終わってから（先にすると、ログインのシートが閉じてしまう）
   - サーバー：`api/auth.ts`（`?action=` で分ける。Vercel の関数の数を増やさない）・`api/_lib/passkeyAuth.ts`・`http.ts`（Cookie `__Host-nts` を読む・出す、書き込みの Origin の確認）・`identity.ts` の `appIdentity`（`nts_` なら自前、ほかは Clerk）
   - Clerk は引き継ぎの間だけ。前に Clerk でアカウントを作った人（端末に `user_…` の ID）にだけ `MigrationGate` が Clerk を読み込み、パスキーを作ってもらう。みんなが引き継いだら Clerk を外す（別の作業）
