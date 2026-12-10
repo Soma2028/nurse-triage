@@ -25,7 +25,7 @@ export function UndoToast({ undo, onUndo, onDismiss }: Props) {
   return (
     <div
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 bottom-[calc(max(8px,env(safe-area-inset-bottom))+64px)] z-50 flex justify-start pr-20 pl-4 wide:bottom-6 wide:justify-center wide:pr-4 wide:pl-64"
+      className="pointer-events-none fixed inset-x-0 bottom-[calc(max(8px,env(safe-area-inset-bottom))+64px)] z-50 flex justify-start pr-20 pl-4 wide:bottom-6 wide:justify-center wide:pr-4 wide:pl-28 desk:pl-64"
     >
       {undo && (
         <div

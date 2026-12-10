@@ -632,7 +632,13 @@ export function SlideViewer({ set, onBack }: { set: SlideSet; onBack: () => void
   }
 
   return (
-    <ScreenLayout title={set.name} onBack={onBack} backLabel="スライドの一覧にもどる" fill>
+    <ScreenLayout
+      title={set.name}
+      onBack={onBack}
+      backLabel="スライドの一覧にもどる"
+      fill
+      width="wide"
+    >
       <div className="flex min-h-0 flex-1 flex-col gap-2">
         {stage}
         {bar}

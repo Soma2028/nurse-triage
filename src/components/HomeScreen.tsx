@@ -434,84 +434,92 @@ export function HomeScreen({
             onRemove={onRemove}
           />
         ) : (
-          <ScreenLayout title={date} note={dayNote} onAdd={onAdd}>
-            {/* ホームの文は、文節の切れ目でだけ折り返す（Phrase） */}
-            <div className="ui-text flex flex-col gap-4">
-              {analysed.length > 0 && (
-                <TodayHeader
-                  progress={todayProgress(worked, plan)}
-                  hours={plan.hours}
-                  urgent={redCount + blackCount > 0}
-                  friends={friendsLine}
-                />
-              )}
-
-              <OverloadWarning a={shortage} />
-
-              {analysed.length === 0 ? (
-                <>
-                  {hasDone ? (
-                    <Empty
-                      mood="happy"
-                      lines={['課題はぜんぶ片づいたよ。', '新しい課題は右下の＋から追加してね。']}
-                    />
-                  ) : (
-                    <Empty
-                      mood="normal"
-                      lines={['まだ課題がないよ。', '右下の＋から追加してね。']}
-                    />
-                  )}
-                  {friendsLine && <div className="px-2">{friendsLine}</div>}
-                </>
-              ) : next.length > 0 ? (
-                <motion.section
-                  aria-labelledby="next-heading"
-                  className="flex flex-col gap-2"
-                  {...enter(0)}
-                >
-                  <h2 id="next-heading" className={`${label} flex items-baseline justify-between`}>
-                    つぎにやる
-                    {next.length > 1 && <span className="tabular-nums">{next.length}件</span>}
-                  </h2>
-                  <NextCarousel
-                    items={next}
-                    rankOf={(a) => analysed.indexOf(a) + 1}
-                    onOpen={setOpenId}
-                    onAdvance={(a) =>
-                      onSetProgress(a.task.id, Math.min(100, a.task.progress + PROGRESS_STEP))
-                    }
-                    onComplete={onComplete}
+          <ScreenLayout title={date} note={dayNote} onAdd={onAdd} width="wide">
+            {/* ホームの文は、文節の切れ目でだけ折り返す（Phrase）。
+                iPad の横・PC では2列：左に今日のぶん・つぎにやる、右に今日のプラン・ほかの急ぎ */}
+            <div className="ui-text flex flex-col gap-4 desk:grid desk:grid-cols-2 desk:items-start desk:gap-6">
+              <div className="flex min-w-0 flex-col gap-4">
+                {analysed.length > 0 && (
+                  <TodayHeader
+                    progress={todayProgress(worked, plan)}
+                    hours={plan.hours}
+                    urgent={redCount + blackCount > 0}
+                    friends={friendsLine}
                   />
-                </motion.section>
-              ) : null}
+                )}
 
-              {classes.length > 0 && (
-                <motion.div {...enter(0.04)}>
-                  <TodayClasses
-                    classes={classes}
-                    onEdit={(c) => setSlotTarget({ weekday: c.weekday, period: c.period })}
-                  />
-                </motion.div>
-              )}
+                <OverloadWarning a={shortage} />
 
-              {analysed.length > 0 && (
-                <motion.div {...enter(0.08)}>
-                  <TodayPlan plan={plan} />
-                </motion.div>
-              )}
-
-              {urgent.length > 0 && (
-                <Group label="ほかの急ぎ">
-                  {urgent.map((a) => (
-                    <TaskRow
-                      key={a.task.id}
-                      a={a}
-                      rank={analysed.indexOf(a) + 1}
-                      onOpen={() => setOpenId(a.task.id)}
+                {analysed.length === 0 ? (
+                  <>
+                    {hasDone ? (
+                      <Empty
+                        mood="happy"
+                        lines={['課題はぜんぶ片づいたよ。', '新しい課題は右下の＋から追加してね。']}
+                      />
+                    ) : (
+                      <Empty
+                        mood="normal"
+                        lines={['まだ課題がないよ。', '右下の＋から追加してね。']}
+                      />
+                    )}
+                    {friendsLine && <div className="px-2">{friendsLine}</div>}
+                  </>
+                ) : next.length > 0 ? (
+                  <motion.section
+                    aria-labelledby="next-heading"
+                    className="flex flex-col gap-2"
+                    {...enter(0)}
+                  >
+                    <h2
+                      id="next-heading"
+                      className={`${label} flex items-baseline justify-between`}
+                    >
+                      つぎにやる
+                      {next.length > 1 && <span className="tabular-nums">{next.length}件</span>}
+                    </h2>
+                    <NextCarousel
+                      items={next}
+                      rankOf={(a) => analysed.indexOf(a) + 1}
+                      onOpen={setOpenId}
+                      onAdvance={(a) =>
+                        onSetProgress(a.task.id, Math.min(100, a.task.progress + PROGRESS_STEP))
+                      }
+                      onComplete={onComplete}
                     />
-                  ))}
-                </Group>
-              )}
+                  </motion.section>
+                ) : null}
+              </div>
+
+              <div className="flex min-w-0 flex-col gap-4">
+                {classes.length > 0 && (
+                  <motion.div {...enter(0.04)}>
+                    <TodayClasses
+                      classes={classes}
+                      onEdit={(c) => setSlotTarget({ weekday: c.weekday, period: c.period })}
+                    />
+                  </motion.div>
+                )}
+
+                {analysed.length > 0 && (
+                  <motion.div {...enter(0.08)}>
+                    <TodayPlan plan={plan} />
+                  </motion.div>
+                )}
+
+                {urgent.length > 0 && (
+                  <Group label="ほかの急ぎ">
+                    {urgent.map((a) => (
+                      <TaskRow
+                        key={a.task.id}
+                        a={a}
+                        rank={analysed.indexOf(a) + 1}
+                        onOpen={() => setOpenId(a.task.id)}
+                      />
+                    ))}
+                  </Group>
+                )}
+              </div>
             </div>
           </ScreenLayout>
         )}
