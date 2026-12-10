@@ -156,6 +156,8 @@ function MonthGrid({
         const tasks = byDay.get(key) ?? []
         const shown = tasks.length > capacity ? tasks.slice(0, capacity - 1) : tasks
         const more = tasks.length - shown.length
+        // マスに余った行があれば、課題名を2〜3行まで折り返して読めるようにする（1行は 16px。1件ぶんの CHIP_ROW より小さい）
+        const lines = more > 0 ? 1 : Math.min(3, Math.floor(capacity / Math.max(1, shown.length)))
         const isToday = key === today
         const past = key < today
         return (
@@ -184,16 +186,16 @@ function MonthGrid({
             {shown.map((a) => (
               <span
                 key={a.task.id}
-                className="flex h-4 min-w-0 shrink-0 items-center gap-1 text-xs leading-4"
+                className="block min-w-0 shrink-0 overflow-hidden text-xs leading-4 break-all text-ink"
+                style={{ maxHeight: lines * 16 }}
               >
+                {/* 点は文字と同じ行に置き、2行目からはマスの幅いっぱいに使う。
+                    「…」を付けず端で切る。マスに余裕があれば、どこででも折り返して2〜3行まで見せる */}
                 <span
                   aria-hidden
-                  className={`size-2 shrink-0 rounded-full ${TRIAGE_STYLE[a.triage].dot}`}
+                  className={`mr-1 inline-block size-2 rounded-full align-[0.5px] ${TRIAGE_STYLE[a.triage].dot}`}
                 />
-                {/* 「…」を付けず端で切り、狭いマスでも2文字ほど見せる */}
-                <span className="min-w-0 overflow-hidden whitespace-nowrap text-ink">
-                  {a.task.title}
-                </span>
+                {a.task.title}
               </span>
             ))}
             {more > 0 && (

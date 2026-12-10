@@ -34,7 +34,7 @@ test('パスキーでアカウントを作り、ログアウト・ログイン�
   await openSettings(page)
 
   // アカウントを作る → 復元コードが一度だけ出る
-  await page.getByRole('button', { name: /ログインしてフレンドとつながる/ }).click()
+  await page.getByRole('button', { name: /フレンドとつながる・課題を保存/ }).click()
   const sheet = page.getByRole('dialog', { name: 'ログイン' })
   await sheet.getByRole('button', { name: 'パスキーでアカウントを作る' }).click()
   await expect(sheet.getByText('復元コード', { exact: true })).toBeVisible()
@@ -62,8 +62,8 @@ test('パスキーでアカウントを作り、ログアウト・ログイン�
     .getByRole('dialog', { name: 'ログアウトする？' })
     .getByRole('button', { name: 'ログアウト' })
     .click()
-  await expect(page.getByRole('button', { name: /ログインしてフレンドとつながる/ })).toBeVisible()
-  await page.getByRole('button', { name: /ログインしてフレンドとつながる/ }).click()
+  await expect(page.getByRole('button', { name: /フレンドとつながる・課題を保存/ })).toBeVisible()
+  await page.getByRole('button', { name: /フレンドとつながる・課題を保存/ }).click()
   await sheet.getByRole('button', { name: 'パスキーでログイン' }).click()
   await page
     .getByRole('dialog', { name: 'プロフィールを作る' })
@@ -84,7 +84,7 @@ test('パスキーでアカウントを作り、ログアウト・ログイン�
     .getByRole('button', { name: 'ログアウト' })
     .click()
   await authenticator.lose()
-  await page.getByRole('button', { name: /ログインしてフレンドとつながる/ }).click()
+  await page.getByRole('button', { name: /フレンドとつながる・課題を保存/ }).click()
   await sheet.getByRole('button', { name: '復元コードでログイン' }).click()
   await sheet.getByLabel('復元コード').fill(code.toLowerCase())
   await sheet.getByRole('button', { name: '入る' }).click()
@@ -120,7 +120,7 @@ test('パスキーでアカウントを作り、ログアウト・ログイン�
     .getByRole('dialog', { name: '退会する？' })
     .getByRole('button', { name: '退会する' })
     .click()
-  await expect(page.getByRole('button', { name: /ログインしてフレンドとつながる/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /フレンドとつながる・課題を保存/ })).toBeVisible()
 })
 
 test('ほかのサイトからの書き込みは断る（Origin がちがう）', async ({ request }) => {
