@@ -1,9 +1,9 @@
 /**
  * 自分のプロフィール。ログインしている人ごとに /api/profile から読み、localStorage にも置いておく
- * （次に開いたとき、読み込みを待たずにすぐ出すため）。ClerkProvider の中でだけ使う。
+ * （次に開いたとき、読み込みを待たずにすぐ出すため）。
  */
 import { useAuth } from '../auth/session'
-import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { authedCall } from './api'
 import { isProfile, type Profile, type ProfileInput } from './profile'
 
@@ -61,18 +61,13 @@ const getState = () => state
 export type SaveResult = 'ok' | 'invalid' | 'limited' | 'failed'
 
 export function useMyProfile() {
-  const { isLoaded, isSignedIn, userId, getToken } = useAuth()
-  // getToken が描くたびに変わっても、読み込みが何度も走らないよう ref に入れておく
-  const tokenRef = useRef(getToken)
-  useEffect(() => {
-    tokenRef.current = getToken
-  })
+  const { isLoaded, isSignedIn, userId } = useAuth()
   const current = useSyncExternalStore(subscribe, getState, getState)
 
   const load = useCallback(async (id: string) => {
     // 前の人のプロフィールが見えないよう、人が変わったら読み込み中にする
     if (state.userId !== id) set({ userId: id, status: 'loading', profile: null })
-    const r = await authedCall(() => tokenRef.current(), 'GET', '/api/profile')
+    const r = await authedCall('GET', '/api/profile')
     if (state.userId !== id) return // 読み込みの間にログアウトした
     if (r.ok && (r.data?.profile === null || isProfile(r.data?.profile))) {
       set({ userId: id, status: 'ready', profile: r.data.profile as Profile | null })
@@ -93,7 +88,7 @@ export function useMyProfile() {
   const save = useCallback(
     async (input: ProfileInput): Promise<SaveResult> => {
       if (!userId) return 'failed'
-      const r = await authedCall(() => tokenRef.current(), 'PUT', '/api/profile', input)
+      const r = await authedCall('PUT', '/api/profile', input)
       if (r.ok && isProfile(r.data?.profile)) {
         set({ userId, status: 'ready', profile: r.data.profile })
         return 'ok'
@@ -107,7 +102,7 @@ export function useMyProfile() {
   const setShare = useCallback(
     async (share: boolean): Promise<boolean> => {
       if (!userId) return false
-      const r = await authedCall(() => tokenRef.current(), 'PATCH', '/api/progress', { share })
+      const r = await authedCall('PATCH', '/api/progress', { share })
       if (r.ok && isProfile(r.data?.profile)) {
         set({ userId, status: 'ready', profile: r.data.profile })
         return true
@@ -122,7 +117,7 @@ export function useMyProfile() {
     status: mine ? current.status : ('loading' as Status),
     profile: mine ? current.profile : null,
     /**
-     * Clerk がログインを確かめている間だけ、前にログインしていた人のプロフィール（保存したもの）。
+     * ログインを確かめている間だけ、前にログインしていた人のプロフィール（保存したもの）。
      * 確かめ終わるまで「ログインして…」の行を出して、あとで行がずれないようにするため。見た目にだけ使う
      */
     pending: !isLoaded && current.userId ? current.profile : null,

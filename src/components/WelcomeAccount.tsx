@@ -12,7 +12,7 @@ const primaryBtn =
 /**
  * はじめの画面の「アカウントを作る」。パスキーでアカウントを作る（作ってあればログイン・復元コード）し、
  * プロフィールがまだなければ続けてプロフィールを作るシートを出す。終わったら onDone。
- * Clerk を使うので、はじめの画面から必要なときだけ読み込む
+ * はじめの画面から必要なときだけ読み込む
  */
 export function WelcomeAccount({ onDone }: { onDone: () => void }) {
   const { isLoaded, isSignedIn } = useAuth()

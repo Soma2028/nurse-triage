@@ -99,7 +99,7 @@ export function decide(input: {
   return localChanged ? { kind: 'ask' } : { kind: 'adopt' }
 }
 
-/** 読む・置くのに使うもの（DataSync が Clerk のトークンと store から作る。テストでは差し替える） */
+/** 読む・置くのに使うもの（DataSync が store から作る。テストでは差し替える） */
 export interface SyncIO {
   userId: string
   call: (method: 'GET' | 'PUT', body?: unknown) => Promise<AuthedResult>

@@ -1,7 +1,7 @@
 /**
  * ログインしていなくても使える、端末の中だけのプロフィール。フレンドには見えない。
  * ログインしたら、サーバーにプロフィールがなければこれを使って作り、あればサーバーの分で上書きする
- * （ログアウトしても、同じプロフィールが端末に残るように）。Clerk を使わないので、どこでも使える。
+ * （ログアウトしても、同じプロフィールが端末に残るように）。どこでも使える。
  */
 import { useSyncExternalStore } from 'react'
 import { PROFILE_ICONS, isPhoto, type ProfileInput } from './profile'

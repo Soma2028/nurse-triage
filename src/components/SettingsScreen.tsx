@@ -14,7 +14,7 @@ import { ScreenLayout } from './ScreenLayout'
 import { Segmented } from './Segmented'
 import { TimetablePage } from './TimetablePage'
 
-// ログインまわりは Clerk を使うので、別のファイルに分けて必要なときだけ読み込む
+// ログインまわりは大きいので、別のファイルに分けて必要なときだけ読み込む
 const ProfileGroup = lazyAccountPart((m) => m.ProfileGroup)
 const AccountRow = lazyAccountPart((m) => m.AccountRow)
 const FriendsPage = lazyAccountPart((m) => m.FriendsPage)

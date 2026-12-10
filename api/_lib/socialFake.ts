@@ -1,5 +1,5 @@
 /**
- * テスト用：メモリ上の SocialDb と Identity（本物の SQL・Clerk は動かさない）。
+ * テスト用：メモリ上の SocialDb と Identity（本物の SQL は動かさない）。
  */
 import { vi } from 'vitest'
 import type { SocialDeps } from './account.js'
@@ -236,9 +236,6 @@ export function fakeSocial(tokens: Record<string, string> = { good: 'user_1' }) 
     db,
     identity: {
       verify: vi.fn(async (token: string) => tokens[token] ?? null),
-      deleteUser: vi.fn(async (userId: string) => {
-        calls.push(`clerk:${userId}`)
-      }),
     },
   }
   return {

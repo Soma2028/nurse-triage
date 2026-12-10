@@ -7,7 +7,7 @@ const MIN_INTERVAL_MS = 60_000
 
 /**
  * ホームのフレンドの様子のために、フレンドの一覧を裏で読む。何も描かない。
- * 起動したときと、アプリに戻ってきたとき（1分に1回まで）。Clerk を使うので SocialSync の中に置く
+ * 起動したときと、アプリに戻ってきたとき（1分に1回まで）。SocialSync の中に置く
  */
 export function FriendsRefresh() {
   const me = useMyProfile()

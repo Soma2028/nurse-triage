@@ -1,7 +1,7 @@
 import { lazy, type ComponentType } from 'react'
 
 /**
- * せっていのプロフィール・アカウントの部分（AccountGroups。Clerk を使うので別のファイル）の読み込み。
+ * せっていのプロフィール・アカウントの部分（AccountGroups。大きいので別のファイル）の読み込み。
  * 起動して落ち着いたら App が先に読み込んでおき、せっていを開いたときに待たずに出す
  */
 type Mod = typeof import('./AccountGroups')

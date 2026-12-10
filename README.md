@@ -244,12 +244,11 @@ flowchart TB
 
 - ログインは **パスキー**（Face ID・指紋。`@simplewebauthn`）。パスワードもメールアドレスも使わない。なくしたときは復元コード（作ったときに一度だけ見せる）で入る。くわしくは [SPEC-social.md](SPEC-social.md) の 2章
 - ログインの証は HttpOnly・Secure・SameSite=Strict の Cookie（`__Host-nts`）。API は Cookie のセッションを確かめ、書き込みでは Origin も確かめる
-- 前は Clerk（メールのコード）だった。前に Clerk でアカウントを作った人には、開いたときにパスキーへの引き継ぎを案内する（Clerk はその人のときだけ読み込む）
+- 前は Clerk（メールのコード）だった。パスキーへの引き継ぎが済んだので、Clerk は外した（2026-12）。そのころに作った人の ID は `user_…` のまま
 
 | API                        | 内容                                                                                 |
 | -------------------------- | ------------------------------------------------------------------------------------ |
 | `GET・POST /api/auth`      | パスキーでアカウントを作る・ログイン・復元コード・パスキーの一覧と削除・ログアウト   |
-| `GET /api/config`          | Clerk の公開キー（引き継ぎの間だけ）                                                 |
 | `GET・PUT /api/profile`    | 自分のプロフィールを読む・作る・直す（初めて作るときにフレンドコードを作る）         |
 | `GET・POST /api/friends`   | 一覧（フレンド・申請・ブロック・届いた応援）と、申請・承認・ブロック・応援などの操作 |
 | `PUT・PATCH /api/progress` | 今日の進み具合を置く・見せるかを切り替える                                           |
@@ -260,12 +259,11 @@ flowchart TB
 
 1. **テーブル**：Neon の SQL Editor で [migrations/002_social.sql](migrations/002_social.sql)・[003_blocks.sql](migrations/003_blocks.sql)・[004_rate_limits.sql](migrations/004_rate_limits.sql)・[005_profile_photo.sql](migrations/005_profile_photo.sql)・[007_user_data.sql](migrations/007_user_data.sql)・[008_passkeys.sql](migrations/008_passkeys.sql) を1回ずつ実行する
 2. **パスキーのアドレス**：パスキーは公開版のアドレスにひもづく。自分のアドレスで動かすときは、`api/_lib/identity.ts` の `authorizedParties` を直す
-3. （引き継ぎの間だけ）Clerk の `CLERK_PUBLISHABLE_KEY`・`CLERK_SECRET_KEY`。なくてもパスキーでのログインは動く
-4. 応援を通知で届けるには、通知の環境変数（VAPID）も入っている必要がある
+3. 応援を通知で届けるには、通知の環境変数（VAPID）も入っている必要がある
 
 ## セキュリティ
 
-- **ヘッダー**（`vercel.json`）：Content-Security-Policy で読み込み先を自分と Clerk・Cloudflare のロボット対策だけにしぼり、ほかのサイトの枠への埋め込みを禁止（`frame-ancestors 'none'`・`X-Frame-Options: DENY`）。ほかに `X-Content-Type-Options`・`Referrer-Policy`・`Permissions-Policy`・`Cross-Origin-Opener-Policy`
+- **ヘッダー**（`vercel.json`）：Content-Security-Policy で読み込み先を自分のアプリだけにしぼり、ほかのサイトの枠への埋め込みを禁止（`frame-ancestors 'none'`・`X-Frame-Options: DENY`）。ほかに `X-Content-Type-Options`・`Referrer-Policy`・`Permissions-Policy`・`Cross-Origin-Opener-Policy`
 - **回数制限**（`api/_lib/rateLimit.ts`、テーブルは [migrations/004_rate_limits.sql](migrations/004_rate_limits.sql)）：上限を超えると 429
 
   | 操作                                           | 上限（1時間）           |
@@ -284,7 +282,7 @@ flowchart TB
 - **ログインの回数制限**：パスキーを作る・ログインは接続元ごとに1時間60回、復元コードは10回（総当たり対策。復元コードは約60ビット）
 - **秘密の値**：端末の secret はサーバーに SHA-256 だけ置き、比べるときは時間で中身がわからない方法で比べる。環境変数の値はリポジトリに入れない
 - **使わない入口は置かない**：テスト通知の `/api/test` は消した
-- **エラーに気づく**（`api/_lib/errorLog.ts`、テーブルは [migrations/006_api_errors.sql](migrations/006_api_errors.sql)）：API が 500 を返したら、Vercel のログに `[api-error]` の印つきで1行出し、`api_errors` に「どの API か・番号・DB のエラーの種類」だけ残す（ユーザーの入力や課題の中身は残さない）。15分ごとの cron が、まだ知らせていないエラーがあれば、環境変数 `ERROR_ALERT_USER_ID`（持ち主の Clerk のユーザー ID。`user_…`）の端末に「サーバーでエラーがあったよ」と通知する。持ち主がログインして通知をオンにしている端末に届く。記録は30日で消す。テーブルや環境変数がなければ、記録・通知をしないだけで API は止まらない
+- **エラーに気づく**（`api/_lib/errorLog.ts`、テーブルは [migrations/006_api_errors.sql](migrations/006_api_errors.sql)）：API が 500 を返したら、Vercel のログに `[api-error]` の印つきで1行出し、`api_errors` に「どの API か・番号・DB のエラーの種類」だけ残す（ユーザーの入力や課題の中身は残さない）。15分ごとの cron が、まだ知らせていないエラーがあれば、環境変数 `ERROR_ALERT_USER_ID`（持ち主のユーザー ID。前に Clerk で作った人は `user_…`、パスキーで作った人は `u_…`）の端末に「サーバーでエラーがあったよ」と通知する。持ち主がログインして通知をオンにしている端末に届く。記録は30日で消す。テーブルや環境変数がなければ、記録・通知をしないだけで API は止まらない
 
 ## 起動方法
 
@@ -333,9 +331,9 @@ npx vercel --prod
 - Tailwind CSS v4（色は役割ごとのトークン、部品は `ui-*` の共通クラス）
 - framer-motion（動きの決まりは `src/motion.ts`）、lucide-react（アイコン）
 - 状態管理：`useReducer` + Context（外部ライブラリなし）
-- 保存：localStorage（課題はキー `nurse-triage-v1`、通知の設定と端末の名札は `nurse-triage-push-v1`、ログインまわりは `nurse-triage-clerk-key` `nurse-triage-profile` `nurse-triage-friends` など）
+- 保存：localStorage（課題はキー `nurse-triage-v1`、通知の設定と端末の名札は `nurse-triage-push-v1`、ログインまわりは `nurse-triage-profile` `nurse-triage-friends` など）
 - 通知：Vercel Functions（`api/`、Node.js）＋ Neon（Postgres、`@neondatabase/serverless`）、web-push（VAPID）、入力の検証は zod、定期実行は cron-job.org
-- ログイン：パスキー（`@simplewebauthn/server`・`@simplewebauthn/browser`）。前のログインの引き継ぎの間だけ Clerk（`@clerk/react`・`@clerk/backend`）。QR コードは `qrcode-generator`
+- ログイン：パスキー（`@simplewebauthn/server`・`@simplewebauthn/browser`）。QR コードは `qrcode-generator`
 - テスト：Vitest（優先度ロジック・プラン・実習スケジュール・ホームに出すもの・reducer・保存・表示の整形・通知のルール・API・cron・同期・プロフィール・フレンド・進み具合・応援）。日付の境界を確かめるため `Asia/Tokyo` 固定で実行し、通知の時刻計算は UTC などでも同じ結果になることを確かめている
 
 ```
@@ -347,7 +345,7 @@ src/
   assets/chara/             キャラクターの画像
   utils/format.ts           日付・時間の表示
   sync/                     通知の登録・解除、課題の同期、対応端末の判定
-  social/                   ログイン・プロフィール・フレンド・招待・進み具合・応援（Clerk を使うものは必要なときだけ読み込む）
+  social/                   ログイン・プロフィール・フレンド・招待・進み具合・応援（大きいものは必要なときだけ読み込む）
 api/
   subscribe.ts / sync.ts / test.ts / vapid-key.ts   通知の API
   config.ts / profile.ts / friends.ts / progress.ts / device.ts / account.ts   ログイン・フレンドの API

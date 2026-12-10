@@ -34,7 +34,6 @@ async function setup(files: string[], extra = '') {
     db: sqlSocialDb(pgliteSql(pg)),
     identity: {
       verify: vi.fn(async (t: string) => ({ ta: 'user_a', tb: 'user_b' })[t] ?? null),
-      deleteUser: vi.fn(async () => {}),
     },
   }
   const profile = (token: string, nickname: string, photo: string | null = null) =>

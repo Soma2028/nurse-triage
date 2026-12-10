@@ -24,8 +24,7 @@ export async function installE2eDeps(root: string) {
   const db = sqlSocialDb(pgliteSql(pg))
   g.__nurseTriageSocialDeps = {
     db,
-    clerk: null,
-    identity: appIdentity(db, null),
+    identity: appIdentity(db),
     limiter: memoryRateLimiter(),
   }
 }

@@ -11,7 +11,6 @@ import { signOut, useAuth } from '../auth/session'
 import { forgetMeta } from '../sync/cloudData'
 import { formatDay } from '../utils/format'
 import { authedCall } from '../social/api'
-import { useSocialAvailable } from '../social/SocialContext'
 import { useCheersSeen } from '../social/cheersSeen'
 import { useFriends } from '../social/friends'
 import { gradeLabel, type ProfileInput } from '../social/profile'
@@ -67,12 +66,7 @@ const toInput = (p: ProfileInput): ProfileInput => ({
  * ログインしていなくても、端末の中だけのプロフィールを作って直せる（フレンドには見えない）
  */
 export function ProfileGroup({ onOpenFriends }: { onOpenFriends: () => void }) {
-  const available = useSocialAvailable()
-  return available ? (
-    <SignedProfileGroup onOpenFriends={onOpenFriends} />
-  ) : (
-    <LocalProfileGroup loginRow={<OfflineLoginRow />} />
-  )
+  return <SignedProfileGroup onOpenFriends={onOpenFriends} />
 }
 
 /** ログインできないとき（サーバーにつながらない）の行 */
@@ -150,7 +144,7 @@ function SignedProfileGroup({ onOpenFriends }: { onOpenFriends: () => void }) {
     if (JSON.stringify(next) !== JSON.stringify(local)) saveLocalProfile(next)
   }, [isSignedIn, status, profile, local, save])
 
-  // ログインを確かめている間（Clerk の読み込み中）は、前のプロフィールとフレンドの行をそのまま出しておく。
+  // ログインを確かめている間（/api/auth の返事を待つ間）は、前のプロフィールとフレンドの行をそのまま出しておく。
   // 「ログインしてフレンドとつながる」を一瞬出してから行が入れ替わり、下の行がずれないように
   if (!isLoaded && !gaveUp && me.pending) {
     return (
@@ -294,11 +288,6 @@ export function FriendsPage({ onGone }: { onGone: () => void }) {
 
 /** せっていに置く「アカウント」の行（ログインしているときだけ）。押すとアカウントのページ */
 export function AccountRow({ onOpen }: { onOpen: () => void }) {
-  const available = useSocialAvailable()
-  return available ? <SignedAccountRow onOpen={onOpen} /> : null
-}
-
-function SignedAccountRow({ onOpen }: { onOpen: () => void }) {
   const { isSignedIn } = useAuth()
   if (!isSignedIn) return null
   return <LinkRow icon={KeyRound} label="アカウント" onClick={onOpen} />
@@ -330,7 +319,7 @@ function passkeyDates(p: PasskeyInfo) {
  * 復元コードを作り直す・ログアウト・退会（どれももう一度たずねる）
  */
 export function AccountPage({ onGone }: { onGone: () => void }) {
-  const { isLoaded, isSignedIn, getToken } = useAuth()
+  const { isLoaded, isSignedIn } = useAuth()
   const [confirm, setConfirm] = useState<Confirm>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -375,7 +364,7 @@ export function AccountPage({ onGone }: { onGone: () => void }) {
   const deleteAccount = async () => {
     setBusy(true)
     setError(null)
-    const r = await authedCall(() => getToken(), 'DELETE', '/api/account')
+    const r = await authedCall('DELETE', '/api/account')
     if (!r.ok) {
       setBusy(false)
       return setError('うまく消せなかったよ。電波のいいところで、もう一度試してね。')
@@ -515,7 +504,7 @@ export function AccountPage({ onGone }: { onGone: () => void }) {
             type="button"
             onClick={async () => {
               // この端末にもう応援の通知が届かないよう、先にログインを外す
-              await unlinkThisDevice(() => getToken())
+              await unlinkThisDevice()
               await signOut()
               close()
             }}

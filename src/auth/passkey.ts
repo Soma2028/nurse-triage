@@ -26,23 +26,14 @@ export type AuthError =
 
 export type AuthResult<T> = { ok: true; value: T } | { ok: false; error: AuthError }
 
-/** 引き継ぎの間の Clerk のトークンを取る関数（Clerk のトークンは1分ほどで切れるので、送るたびに取る） */
-export type ClerkToken = () => Promise<string | null>
-
-/** /api/auth を呼ぶ。clerk があれば、Clerk のトークンも付ける（なければ Cookie だけ） */
-async function call(
-  action: string,
-  body?: unknown,
-  clerk?: ClerkToken,
-): Promise<AuthResult<Record<string, unknown>>> {
+/** /api/auth を呼ぶ（ログインの証は Cookie） */
+async function call(action: string, body?: unknown): Promise<AuthResult<Record<string, unknown>>> {
   try {
-    const token = clerk ? await clerk() : null
     const res = await fetch(`/api/auth?action=${action}`, {
       method: body === undefined ? 'GET' : 'POST',
       credentials: 'same-origin',
       headers: {
         ...(body === undefined ? {} : { 'content-type': 'application/json' }),
-        ...(token ? { authorization: `Bearer ${token}` } : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
@@ -85,7 +76,7 @@ export function deviceName(): string {
 export interface Created {
   userId: string
   passkeyId: string
-  /** 新しいアカウント・引き継ぎ・復元のあとだけ（一度だけ見せる） */
+  /** 新しいアカウント・復元のあとだけ（一度だけ見せる） */
   recoveryCode?: string
 }
 
@@ -101,11 +92,8 @@ export interface Prepared {
 const FRESH_MS = 4 * 60 * 1000
 
 /** パスキーを作る・ログインするための challenge を先に受け取る */
-export async function prepare(
-  kind: 'register' | 'login',
-  clerk?: ClerkToken,
-): Promise<AuthResult<Prepared>> {
-  const o = await call(kind === 'register' ? 'register-options' : 'login-options', {}, clerk)
+export async function prepare(kind: 'register' | 'login'): Promise<AuthResult<Prepared>> {
+  const o = await call(kind === 'register' ? 'register-options' : 'login-options', {})
   if (!o.ok) return o
   return {
     ok: true,
@@ -119,21 +107,18 @@ export async function prepare(
 }
 
 /** 受け取っておいた challenge がまだ使えればそれを、古ければ取り直す */
-async function fresh(p: Prepared | null, kind: Prepared['kind'], clerk?: ClerkToken) {
+async function fresh(p: Prepared | null, kind: Prepared['kind']) {
   if (p && p.kind === kind && Date.now() - p.at < FRESH_MS) return { ok: true as const, value: p }
-  return prepare(kind, clerk)
+  return prepare(kind)
 }
 
 /**
- * パスキーを作る。ログインしていなければ新しいアカウント。Clerk からの引き継ぎ・復元コードで入ったあとは、その人のパスキー（1人1つまで）。
- * clerk は Clerk からの引き継ぎのときだけ。prepared は先に受け取っておいた challenge
+ * パスキーを作る。ログインしていなければ新しいアカウント。復元コードで入ったあとは、その人のパスキー（1人1つまで）。
+ * prepared は先に受け取っておいた challenge
  */
-export async function createPasskey(
-  prepared: Prepared | null,
-  clerk?: ClerkToken,
-): Promise<AuthResult<Created>> {
+export async function createPasskey(prepared: Prepared | null): Promise<AuthResult<Created>> {
   if (!passkeysSupported()) return { ok: false, error: 'unsupported' }
-  const o = await fresh(prepared, 'register', clerk)
+  const o = await fresh(prepared, 'register')
   if (!o.ok) return o
   let response
   try {
@@ -141,11 +126,11 @@ export async function createPasskey(
   } catch (e) {
     return { ok: false, error: passkeyError(e) }
   }
-  const v = await call(
-    'register-verify',
-    { challengeId: o.value.challengeId, response, device: deviceName() },
-    clerk,
-  )
+  const v = await call('register-verify', {
+    challengeId: o.value.challengeId,
+    response,
+    device: deviceName(),
+  })
   if (!v.ok) return v
   const userId = String(v.value.userId)
   return {

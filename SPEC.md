@@ -58,8 +58,7 @@ src/
     Help.tsx          # せっていの「ヘルプ」のページの説明（ホームの見方・優先度の決め方・カレンダー・暗記の使い方・データ）
     AccountGroups.tsx # せっていのプロフィール・フレンドとアカウントのページ（パスキーの一覧・復元コード。必要なときだけ読み込む）
     PasskeyLogin.tsx  # パスキーでアカウントを作る・ログイン・復元コード（はじめの画面・せっていで共通）
-    MigrationGate.tsx / MigrateFromClerk.tsx  # 前の Clerk のアカウントからパスキーへの引き継ぎ（その人のときだけ Clerk を読み込む）
-    LoginForm.tsx / ProfileForm.tsx / FriendsPanel.tsx / InviteSheet.tsx / Avatar.tsx / QrCode.tsx
+    ProfileForm.tsx / FriendsPanel.tsx / InviteSheet.tsx / Avatar.tsx / QrCode.tsx
     SocialSync.tsx    # 進み具合を送る・通知の端末にログインを付ける（何も描かない）
     TaskRow.tsx       # 課題の1行とタッグ（TagChip）・根拠の一行（Reason）
     TaskDetail.tsx / TaskDetailPage.tsx  # 課題のくわしいページ（課題・ホームで共通）

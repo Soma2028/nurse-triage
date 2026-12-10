@@ -8,7 +8,6 @@ import { loadAccountGroups } from './components/accountGroupsLoader'
 import { SettingsScreen } from './components/SettingsScreen'
 import { StudyScreen } from './components/StudyScreen'
 import { SettingsOpener } from './components/settingsOpener'
-import { MigrationGate } from './components/MigrationGate'
 import { TaskSheet } from './components/TaskSheet'
 import { TasksScreen } from './components/TasksScreen'
 import { UndoToast } from './components/UndoToast'
@@ -25,7 +24,6 @@ import { dayNote, homeView, studyNudge } from './logic/home'
 import { baseTransition, pageSlide } from './motion'
 import { usePendingInvite } from './social/invite'
 import { computeProgress } from './social/progress'
-import { useSocialAvailable } from './social/SocialContext'
 import { useStore } from './store/context'
 import { useNotifySync } from './sync/useNotifySync'
 import type { Task } from './types'
@@ -35,12 +33,12 @@ import { useFriendsSummary } from './social/friendsSummary'
 import { todayClasses } from './logic/timetable'
 import { TIMETABLE_ENABLED } from './constants'
 
-// 招待のシートは Clerk を使うので、招待リンクから開いたときだけ読み込む
+// 招待のシートは、招待リンクから開いたときだけ読み込む
 const InviteSheet = lazy(() =>
   import('./components/InviteSheet').then((m) => ({ default: m.InviteSheet })),
 )
 
-// 進み具合を送る・通知の端末にログインを付ける部品も Clerk を使うので、ログインの機能が使えるときだけ読み込む
+// 進み具合を送る・通知の端末にログインを付ける部品は、別のファイルに分けて読み込む
 const SocialSync = lazy(() =>
   import('./components/SocialSync').then((m) => ({ default: m.SocialSync })),
 )
@@ -63,7 +61,6 @@ export default function App() {
   }, [])
   const [sheet, setSheet] = useState<Sheet>({ open: false })
   const invite = usePendingInvite()
-  const socialAvailable = useSocialAvailable()
 
   const { settings, schedule } = state
   // 通知をオンにしている端末だけ、課題の締切などを裏でサーバーに送る
@@ -167,7 +164,7 @@ export default function App() {
                   blackCount={counts.black}
                   shortage={shortage}
                   worked={workedToday(state.today, now)}
-                  friends={socialAvailable ? friendsSummary : null}
+                  friends={friendsSummary}
                   onOpenFriends={openFriends}
                   study={studyNudge(schedule, state.decks, now)}
                   onOpenStudy={() => navigate('study')}
@@ -261,20 +258,15 @@ export default function App() {
         onClose={closeSheet}
       />
 
-      {socialAvailable && (
-        <Suspense fallback={null}>
-          <SocialSync progress={progress} />
-        </Suspense>
-      )}
+      <Suspense fallback={null}>
+        <SocialSync progress={progress} />
+      </Suspense>
 
       {invite && (
         <Suspense fallback={null}>
           <InviteSheet />
         </Suspense>
       )}
-
-      {/* 前に Clerk（メールのコード）でアカウントを作っていた人に、パスキーへの引き継ぎを案内する */}
-      <MigrationGate />
 
       <RotateNotice />
 
