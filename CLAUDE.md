@@ -69,7 +69,7 @@
 - `registerServiceWorker` は、main.tsx がログインのキーを待つ間にページの load が終わっていても、すぐ登録する（load を待つと登録されないことがあった）
 - 課題名はサーバーに送らないのが初期設定（課題名に患者の情報が入りやすいため）
 - 環境変数・Neon・cron-job.org の準備はユーザーがやる。段階3の前に必要なものを示して待つ
-- セキュリティのヘッダー（CSP・X-Frame-Options など）は `vercel.json` にある。CSP は自分のアプリと Clerk（`cosmic-chow-5908.clerk.accounts.dev`・`*.protect.clerk.com`・`img.clerk.com`。引き継ぎの間だけ。Clerk を外したら消す）と Cloudflare のロボット対策だけを許す。外のサイトの読み込みを足すときも CSP を直す
+- セキュリティのヘッダー（CSP・X-Frame-Options など）は `vercel.json` にある。CSP は自分のアプリだけを許す（Clerk・Cloudflare のロボット対策は Clerk を外したときに消した）。外のサイトの読み込みを足すときも CSP を直す
 - 秘密の値（`.env*`）はリポジトリに入れない
 - VAPID の公開鍵は、アプリが `/api/vapid-key` から取る（フロント用の環境変数は使わない）
 
@@ -87,14 +87,13 @@
 - `AccountGroups`（プロフィール・フレンド・アカウントのページ）は別のファイルに分けて必要なときだけ読み込む（main の JS を 500kB 未満に保つ）。`AccountGroups` は起動の1.5秒後に先に読み込み（`accountGroupsLoader.ts`）、読み込み済みなら lazy でも待たずに出す（せっていを初めて開いたときにプロフィールの行が遅れて出ないように）
 - プロフィールはログインしなくても作れる（`localProfile.ts`、端末の中だけ）。ログイン中は `useMyProfile`（`/api/profile`）がもとで、端末の分をそろえる。写真は端末で 192px の JPEG に縮めた data URL（`photo.ts`）を profiles.photo に置く。`Avatar` は写真があれば写真、なければ絵。`zoomable` を付けると写真をタップで大きく見られる（行全体が押せる場所では付けない）
 - 自分のプロフィールは `useMyProfile`（`/api/profile`）。localStorage にも置き、次に開いたときに読み込みを待たずに出す。ログインした直後でプロフィールがなければ、作るシートを開く
-- **ログインはパスキー**（2026-11-30 に Clerk から変えた。Clerk の本番には有料のドメインが要るため）。くわしくは `SPEC-social.md` の 2章。パスキーは `nurse-triage-amber.vercel.app` にひもづく（ドメインを変えたら全員作り直し）
+- **ログインはパスキー**（2026-11-30 に Clerk から変えた。Clerk の本番には有料のドメインが要るため。引き継ぎが済んだので 2026-12 に Clerk は外した。そのころの人の ID は `user_…` のまま）。くわしくは `SPEC-social.md` の 2章。パスキーは `nurse-triage-amber.vercel.app` にひもづく（ドメインを変えたら全員作り直し）
   - **パスキーは1人1つまでと復元コード**（ユーザーが決めた。2026-12-02）。足すボタンはない。なくしたら復元コードで入って作り直し、前のパスキーと置きかわる（`passkeyAuth.ts` の `recovering`）。復元コードはパスキーをなくしたときのただ1つの道なので外さない
-  - 端末：`src/auth/session.ts` の `useAuth()`（Clerk の useAuth と同じ形）・`src/auth/passkey.ts`（`prepare` で challenge を先に受け取る。iPhone は押してすぐでないとパスキーの画面を出さない）・`PasskeyLogin`（作る・ログイン・復元コード）。「ログイン中」にするのは復元コードを見せ終わってから（先にすると、ログインのシートが閉じてしまう）
-  - サーバー：`api/auth.ts`（`?action=` で分ける。Vercel の関数の数を増やさない）・`api/_lib/passkeyAuth.ts`・`http.ts`（Cookie `__Host-nts` を読む・出す、書き込みの Origin の確認）・`identity.ts` の `appIdentity`（`nts_` なら自前、ほかは Clerk）
-  - Clerk は引き継ぎの間だけ。前に Clerk でアカウントを作った人（端末に `user_…` の ID）にだけ `MigrationGate` が Clerk を読み込み、パスキーを作ってもらう。みんなが引き継いだら Clerk を外す（別の作業）
+  - 端末：`src/auth/session.ts` の `useAuth()`（isLoaded・isSignedIn・userId）・`src/auth/passkey.ts`（`prepare` で challenge を先に受け取る。iPhone は押してすぐでないとパスキーの画面を出さない）・`PasskeyLogin`（作る・ログイン・復元コード）。「ログイン中」にするのは復元コードを見せ終わってから（先にすると、ログインのシートが閉じてしまう）
+  - サーバー：`api/auth.ts`（`?action=` で分ける。Vercel の関数の数を増やさない）・`api/_lib/passkeyAuth.ts`・`http.ts`（Cookie `__Host-nts` を読む・出す、書き込みの Origin の確認）・`identity.ts` の `appIdentity`（Cookie のセッション `nts_…` を確かめる）
   - e2e のパスキーは `e2e/passkey.spec.ts`（Chromium のにせの認証器）。`/api` は `vite.config.ts` の `e2eApi`（E2E_API=1 の開発サーバー・5175）が、手元の Postgres（`e2e/apiDeps.ts`）で答える。`http.ts` の `getSocialDeps` は e2e のときだけ `globalThis.__nurseTriageSocialDeps` を使う
-- 退会は DB のデータ（パスキー・セッションも）を先に消してから、Clerk の ID なら Clerk のアカウントも消す
-- プロフィールとフレンドはせっていの中に置く（下のタブは増やさない）。ただしホームのキャラクターの横に、フレンドの様子の一言（人のアイコン＋「3人ががんばってるよ ›」。今日1つ以上完了にした人数。だれもいなければ「フレンドの様子を見る」）を出し、押すとせっていのフレンドのページを開く（ユーザーが選んだ）。数は Clerk を使わない `social/friendsSummary.ts` が、フレンドの一覧の保存（`nurse-triage-friends`）から読む。一覧は `FriendsRefresh`（SocialSync の中）が起動したときとアプリに戻ってきたとき（1分に1回まで）に読み直す
+- 退会は DB のデータ（パスキー・セッションも）をまとめて消す
+- プロフィールとフレンドはせっていの中に置く（下のタブは増やさない）。ただしホームのキャラクターの横に、フレンドの様子の一言（人のアイコン＋「3人ががんばってるよ ›」。今日1つ以上完了にした人数。だれもいなければ「フレンドの様子を見る」）を出し、押すとせっていのフレンドのページを開く（ユーザーが選んだ）。数は `social/friendsSummary.ts` が、フレンドの一覧の保存（`nurse-triage-friends`）から読む。一覧は `FriendsRefresh`（SocialSync の中）が起動したときとアプリに戻ってきたとき（1分に1回まで）に読み直す
 
 ## 暗記（実装済み）
 
