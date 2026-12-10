@@ -329,6 +329,7 @@ export function ScheduleScreen({
   return (
     <ScreenLayout
       title="カレンダー"
+      width="wide"
       sub={
         <div className="flex items-center gap-2">
           {/* 押すと年と月を回して選べる（端末の月の選び方を、見えない input で重ねる） */}

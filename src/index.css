@@ -42,8 +42,10 @@
   --text-title: 1.375rem;
   --text-title--line-height: 1.3;
 
-  /* 860px 以下はスマホの形（下のメニュー）、861px から左のメニュー */
-  --breakpoint-wide: 861px;
+  /* 743px 以下はスマホの形（下のメニュー）。744px（iPad mini の縦）から左のメニュー。
+     1100px（iPad の横・PC）からは左のメニューに文字も並べ、中身を2列にする */
+  --breakpoint-wide: 744px;
+  --breakpoint-desk: 1100px;
 }
 
 /* 画面の部品の見た目をそろえる共通クラス（夢のタネと同じ考え方）。

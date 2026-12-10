@@ -173,13 +173,27 @@ export function ProgressBar({ a, label = '進捗' }: { a: Analysed; label?: stri
 }
 
 /** 課題の1行（白い面の一覧の中に並べる）。押すと、くわしいことと操作のページを開く */
-export function TaskRow({ a, rank, onOpen }: { a: Analysed; rank: number; onOpen: () => void }) {
+export function TaskRow({
+  a,
+  rank,
+  onOpen,
+  selected = false,
+}: {
+  a: Analysed
+  rank: number
+  onOpen: () => void
+  /** iPad の横・PC で、となりにくわしいページを出している行 */
+  selected?: boolean
+}) {
   return (
     <button
       type="button"
       onClick={onOpen}
+      aria-current={selected ? 'true' : undefined}
       aria-label={`${rank}番目・${TRIAGE_STYLE[a.triage].name}「${a.label}」 ${a.task.title}`}
-      className="flex min-h-16 w-full items-center gap-3 px-4 py-2 text-left transition hover:bg-paper"
+      className={`flex min-h-16 w-full items-center gap-3 px-4 py-2 text-left transition ${
+        selected ? 'bg-primary-soft' : 'hover:bg-paper'
+      }`}
     >
       <TagChip a={a} rank={rank} />
       <span className="min-w-0 flex-1">

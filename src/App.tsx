@@ -133,7 +133,7 @@ export default function App() {
 
   return (
     // 画面の高さで固定。見出しとタブは動かず、各画面の真ん中だけがスクロールする
-    <div className="flex h-full flex-col wide:pl-60">
+    <div className="flex h-full flex-col wide:pl-24 desk:pl-60">
       <DesktopNav
         current={screen}
         onNavigate={navigate}

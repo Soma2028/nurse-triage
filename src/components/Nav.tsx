@@ -23,7 +23,7 @@ interface NavProps {
   onNavigate: (s: Screen) => void
 }
 
-/** スマホの下のタブ。画面の一番下に置き、iPhone の safe-area の分だけ下をあける（861px 以上では左のメニュー） */
+/** スマホの下のタブ。画面の一番下に置き、iPhone の safe-area の分だけ下をあける（744px 以上では左のメニュー） */
 export function BottomNav({ current, onNavigate }: NavProps) {
   return (
     <nav
@@ -56,7 +56,10 @@ export function BottomNav({ current, onNavigate }: NavProps) {
   )
 }
 
-/** PC の左に常に出すメニュー。下に「課題を追加する」、いちばん下に「せってい」 */
+/**
+ * iPad・PC の左に常に出すメニュー。下に「課題を追加する」、いちばん下に「せってい」。
+ * iPad の縦（744〜1099px）はアイコンの下に小さく名前を置く細い形、1100px からは名前を横に並べる形
+ */
 export function DesktopNav({
   current,
   onNavigate,
@@ -70,11 +73,16 @@ export function DesktopNav({
   onOpenSettings: () => void
   footer?: ReactNode
 }) {
+  /** メニューの1行。細い形はアイコンの下に名前、広い形は横に名前 */
+  const item = (active: boolean) =>
+    `flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl text-xs font-bold transition desk:h-11 desk:min-h-0 desk:flex-row desk:justify-start desk:gap-3 desk:px-3 desk:text-left desk:text-sm ${
+      active ? 'bg-primary-soft text-primary-ink' : 'text-ink-muted hover:bg-paper hover:text-ink'
+    }`
   return (
-    <aside className="fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-line bg-surface px-4 py-6 wide:flex">
-      <p className="px-3 text-base font-bold">看護課題トリアージ</p>
+    <aside className="fixed inset-y-0 left-0 z-20 hidden w-24 flex-col border-r border-line bg-surface px-2 pt-[max(24px,env(safe-area-inset-top))] pb-[max(24px,env(safe-area-inset-bottom))] wide:flex desk:w-60 desk:px-4">
+      <p className="hidden px-3 text-base font-bold desk:block">看護課題トリアージ</p>
 
-      <nav aria-label="メニュー" className="mt-8 flex flex-col gap-1">
+      <nav aria-label="メニュー" className="flex flex-col gap-1 desk:mt-8">
         {NAV_ITEMS.map(({ key, label, icon: Icon }) => {
           const active = !settingsOpen && current === key
           return (
@@ -83,40 +91,37 @@ export function DesktopNav({
               type="button"
               onClick={() => onNavigate(key)}
               aria-current={active ? 'page' : undefined}
-              className={`flex h-11 items-center gap-3 rounded-2xl px-3 text-left text-sm font-bold transition ${
-                active
-                  ? 'bg-primary-soft text-primary-ink'
-                  : 'text-ink-muted hover:bg-paper hover:text-ink'
-              }`}
+              className={item(active)}
             >
-              <Icon aria-hidden className="size-5" strokeWidth={active ? 2.25 : 1.75} />
+              <Icon aria-hidden className="size-6 desk:size-5" strokeWidth={active ? 2.25 : 1.75} />
               {label}
             </button>
           )
         })}
       </nav>
 
-      <div className="mt-auto flex flex-col gap-3">
+      <div className="mt-auto flex flex-col items-center gap-3 desk:items-stretch">
         {footer}
         <button
           type="button"
           onClick={onAdd}
-          className="flex min-h-12 items-center justify-center gap-2 rounded-full bg-primary text-sm font-bold text-on-primary shadow-sm transition hover:bg-primary-strong"
+          aria-label="課題を追加する"
+          className="flex size-14 items-center justify-center gap-2 rounded-full bg-primary text-sm font-bold text-on-primary shadow-sm transition hover:bg-primary-strong desk:size-auto desk:min-h-12"
         >
-          <Plus aria-hidden className="size-4" strokeWidth={2.5} />
-          課題を追加する
+          <Plus aria-hidden className="size-6 desk:size-4" strokeWidth={2.5} />
+          <span className="hidden desk:inline">課題を追加する</span>
         </button>
         <button
           type="button"
           onClick={onOpenSettings}
           aria-current={settingsOpen ? 'page' : undefined}
-          className={`flex h-11 items-center gap-3 rounded-2xl px-3 text-left text-sm font-bold transition ${
-            settingsOpen
-              ? 'bg-primary-soft text-primary-ink'
-              : 'text-ink-muted hover:bg-paper hover:text-ink'
-          }`}
+          className={`${item(settingsOpen)} w-full`}
         >
-          <Settings2 aria-hidden className="size-5" strokeWidth={settingsOpen ? 2.25 : 1.75} />
+          <Settings2
+            aria-hidden
+            className="size-6 desk:size-5"
+            strokeWidth={settingsOpen ? 2.25 : 1.75}
+          />
           せってい
         </button>
       </div>
