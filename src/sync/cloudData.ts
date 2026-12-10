@@ -15,6 +15,8 @@ export interface CloudMeta {
 }
 
 const META_KEY = 'nurse-triage-cloud'
+/** サーバーに置ける大きさ（api/_lib/userData.ts の MAX_DATA_BYTES と同じ。送る本文全体で数える） */
+export const MAX_DATA_BYTES = 1_000_000
 /** 最後にそろえたときのデータ（2台の両方で変えたとき、見くらべて合わせるため） */
 const BASE_KEY = 'nurse-triage-cloud-base'
 
@@ -148,17 +150,31 @@ export interface SyncIO {
   adopt: (server: Persisted, rev: number) => void
   /** どっちを使うか、たずねる */
   ask: (server: Persisted, rev: number) => void
+  /** 大きすぎて置けなかった（この端末には残っている） */
+  tooLarge?: () => void
   /** 合わせた分をこの端末に入れる（入れたあとのデータを返す。古い印を消すので、渡したものと同じとは限らない） */
   apply: (data: Persisted) => Persisted
 }
 
-/** この端末の分を置く。置けたら true、別の端末が先に置いていたら false、つながらなければ null */
+/**
+ * この端末の分を置く。置けたら true、別の端末が先に置いていたら false、
+ * つながらない・大きすぎて置けなければ null（大きすぎたら io.tooLarge で知らせる）
+ */
 export async function pushLocal(
   io: SyncIO,
   baseRev: number,
   data: Persisted = io.local().data,
 ): Promise<boolean | null> {
-  const r = await io.call('PUT', { data, baseRev })
+  const body = { data, baseRev }
+  if (new TextEncoder().encode(JSON.stringify(body)).length > MAX_DATA_BYTES) {
+    io.tooLarge?.()
+    return null
+  }
+  const r = await io.call('PUT', body)
+  if (r.status === 413) {
+    io.tooLarge?.()
+    return null
+  }
   if (r.ok && typeof r.data?.rev === 'number') {
     saveSynced(io.userId, r.data.rev, data)
     return true

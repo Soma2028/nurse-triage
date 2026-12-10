@@ -44,6 +44,9 @@ export function DataSync() {
   )
   const hash = useMemo(() => hashData(data), [data])
   const [conflict, setConflict] = useState<{ server: Persisted; rev: number } | null>(null)
+  /** 大きすぎてサーバーに置けなかった。開いている間に1回だけ知らせる */
+  const [tooLarge, setTooLarge] = useState(false)
+  const tooLargeShown = useRef(false)
 
   // 非同期の処理から、いまの値を読むため
   const latest = useRef({ state, data, hash })
@@ -84,6 +87,11 @@ export function DataSync() {
       adopt: (server, rev) => adopt(server, rev, userId),
       ask: (server, rev) => setConflict({ server, rev }),
       apply,
+      tooLarge: () => {
+        if (tooLargeShown.current) return
+        tooLargeShown.current = true
+        setTooLarge(true)
+      },
     }
   }, [isSignedIn, userId, adopt, apply])
 
@@ -159,31 +167,47 @@ export function DataSync() {
   }
 
   return (
-    <Sheet open={conflict !== null} title="どっちの課題を使う？" onClose={later}>
-      {conflict && (
+    <>
+      <Sheet open={tooLarge} title="保存できていないよ" onClose={() => setTooLarge(false)}>
         <div className="ui-text flex flex-col gap-4">
           <p className="text-sm leading-6 text-ink">
-            この端末と、保存してある課題がちがうよ。
+            一問一答や完了した課題がふえて、保存できる量をこえたよ。
             <br />
-            使わなかったほうは消えるよ。
+            この端末には残っているよ。
+            <br />
+            使わない科目や問題を消すと、また保存できるよ。
           </p>
-          <button type="button" onClick={useServer} className={primaryBtn}>
-            <span className="text-base font-bold">保存してある課題</span>
-            <span className="text-xs">{counts(conflict.server)}</span>
-          </button>
-          <button type="button" onClick={useLocal} className={plainBtn}>
-            <span className="text-base font-bold">この端末の課題</span>
-            <span className="text-xs text-ink-muted">{counts(data)}</span>
-          </button>
-          <button
-            type="button"
-            onClick={later}
-            className="min-h-11 self-center rounded-full px-4 text-sm font-bold text-primary-ink transition hover:bg-primary-soft"
-          >
-            あとで決める
+          <button type="button" onClick={() => setTooLarge(false)} className={primaryBtn}>
+            <span className="text-base font-bold">わかった</span>
           </button>
         </div>
-      )}
-    </Sheet>
+      </Sheet>
+      <Sheet open={conflict !== null} title="どっちの課題を使う？" onClose={later}>
+        {conflict && (
+          <div className="ui-text flex flex-col gap-4">
+            <p className="text-sm leading-6 text-ink">
+              この端末と、保存してある課題がちがうよ。
+              <br />
+              使わなかったほうは消えるよ。
+            </p>
+            <button type="button" onClick={useServer} className={primaryBtn}>
+              <span className="text-base font-bold">保存してある課題</span>
+              <span className="text-xs">{counts(conflict.server)}</span>
+            </button>
+            <button type="button" onClick={useLocal} className={plainBtn}>
+              <span className="text-base font-bold">この端末の課題</span>
+              <span className="text-xs text-ink-muted">{counts(data)}</span>
+            </button>
+            <button
+              type="button"
+              onClick={later}
+              className="min-h-11 self-center rounded-full px-4 text-sm font-bold text-primary-ink transition hover:bg-primary-soft"
+            >
+              あとで決める
+            </button>
+          </div>
+        )}
+      </Sheet>
+    </>
   )
 }

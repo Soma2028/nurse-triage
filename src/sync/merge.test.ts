@@ -83,9 +83,16 @@ describe('2台の両方で変えていたときに合わせる', () => {
   })
 
   it('一問一答は科目・問題ごとに合わせる', () => {
-    const card = (id: string, known?: boolean) => ({ id, q: id, a: id, ...(known ? { known } : {}) })
+    const card = (id: string, known?: boolean) => ({
+      id,
+      q: id,
+      a: id,
+      ...(known ? { known } : {}),
+    })
     const base = data({ decks: [{ id: 'd', name: '解剖', cards: [card('1'), card('2')] }] })
-    const local = data({ decks: [{ id: 'd', name: '解剖学', cards: [card('1', true), card('2')] }] })
+    const local = data({
+      decks: [{ id: 'd', name: '解剖学', cards: [card('1', true), card('2')] }],
+    })
     const server = data({
       decks: [
         { id: 'd', name: '解剖', cards: [card('1'), card('3')] },

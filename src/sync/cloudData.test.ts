@@ -186,9 +186,15 @@ describe('サーバーとそろえる流れ', () => {
     await syncOnce(t.io)
     const first = t.device.data.tasks[0]
     // この端末で足した
-    t.device.data = { ...t.device.data, tasks: [first, { ...first, id: 'a', title: 'この端末で足した' }] }
+    t.device.data = {
+      ...t.device.data,
+      tasks: [first, { ...first, id: 'a', title: 'この端末で足した' }],
+    }
     // 別の端末で足した（rev が進む）
-    t.server.data = { ...t.server.data!, tasks: [first, { ...first, id: 'b', title: '別の端末で足した' }] }
+    t.server.data = {
+      ...t.server.data!,
+      tasks: [first, { ...first, id: 'b', title: '別の端末で足した' }],
+    }
     t.server.rev = 5
     await syncOnce(t.io)
     expect(t.asked).toEqual([])
@@ -209,6 +215,26 @@ describe('サーバーとそろえる流れ', () => {
     await syncOnce(t.io)
     expect(t.asked).toEqual([5])
     expect(t.server.data?.tasks[0].title).toBe('別の端末で足した')
+  })
+
+  it('大きすぎて置けなければ、送らずに知らせる（この端末の分はそのまま）', async () => {
+    const t = setup(persisted(['記録']), { data: null, rev: 0 })
+    let told = 0
+    t.io.tooLarge = () => void told++
+    t.device.data = persisted(['あ'.repeat(400_000)])
+    await syncOnce(t.io)
+    expect(told).toBe(1)
+    expect(t.calls).toEqual(['GET'])
+    expect(t.server.rev).toBe(0)
+    // サーバーが 413 を返したときも
+    t.device.data = persisted(['記録'])
+    t.io.call = async (method) =>
+      method === 'GET'
+        ? { ok: true, status: 200, data: { data: null, rev: 0 } }
+        : { ok: false, status: 413, data: null }
+    await syncOnce(t.io)
+    expect(told).toBe(2)
+    expect(readMeta()).toBeNull()
   })
 
   it('つながらなければ何もしない', async () => {
