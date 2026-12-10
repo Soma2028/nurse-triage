@@ -87,8 +87,7 @@ function subscribe(l: () => void) {
 let checked = false
 
 /**
- * いまのログインの状態。Clerk の useAuth と同じ形（isLoaded・isSignedIn・userId・getToken）。
- * Cookie は自動で送られるので、getToken は null を返す（authedCall はトークンなしで送る）
+ * いまのログインの状態（isLoaded・isSignedIn・userId）。ログインの証の Cookie は自動で送られる
  */
 export function useAuth() {
   const s = useSyncExternalStore(subscribe, () => state)
@@ -103,8 +102,5 @@ export function useAuth() {
     isLoaded: s.isLoaded,
     isSignedIn: s.userId !== null,
     userId: s.userId,
-    getToken: getNoToken,
   }
 }
-
-const getNoToken = async (): Promise<string | null> => null

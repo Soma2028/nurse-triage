@@ -31,10 +31,10 @@ const counts = (d: Persisted) => `課題 ${d.tasks.length}件・完了 ${d.done.
  * ログインしている人の課題・予定・せっていを /api/data に保存し、別の端末で変えた分を読む。
  * 変えたら2秒まとめて送る。開いたとき・ログインしたとき・アプリに戻ってきたときに読む。
  * この端末とサーバーのどちらも変わっていたら、どっちを使うかシートでたずねる。
- * Clerk を使うので SocialSync の中に置く
+ * SocialSync の中に置く
  */
 export function DataSync() {
-  const { isSignedIn, userId, getToken } = useAuth()
+  const { isSignedIn, userId } = useAuth()
   const { state, dispatch } = useStore()
   const { tasks, done, settings, schedule, today, timetable, decks } = state
   const data = useMemo(
@@ -45,9 +45,9 @@ export function DataSync() {
   const [conflict, setConflict] = useState<{ server: Persisted; rev: number } | null>(null)
 
   // 非同期の処理から、いまの値を読むため
-  const latest = useRef({ state, data, hash, getToken })
+  const latest = useRef({ state, data, hash })
   useEffect(() => {
-    latest.current = { state, data, hash, getToken }
+    latest.current = { state, data, hash }
   })
   const busy = useRef(false)
   const again = useRef(false)
@@ -71,8 +71,7 @@ export function DataSync() {
     if (!isSignedIn || !userId) return null
     return {
       userId,
-      call: (method, body) =>
-        authedCall(() => latest.current.getToken(), method, '/api/data', body),
+      call: (method, body) => authedCall(method, '/api/data', body),
       local: () => latest.current,
       adopt: (server, rev) => adopt(server, rev, userId),
       ask: (server, rev) => setConflict({ server, rev }),

@@ -216,21 +216,6 @@ describe('パスキーの一覧と削除', () => {
     expect((list.body.passkeys as { id: string }[]).map((p) => p.id)).toEqual(['pk1'])
   })
 
-  it('options のあとに別の端末でパスキーを作っていたら、あとの方は断る', async () => {
-    const t = setup()
-    const caller: Caller = { kind: 'clerk', userId: 'user_abc' }
-    const o1 = await authAction('register-options', {}, t.deps(caller))
-    expect((await t.register(caller, 'pkA')).status).toBe(200)
-    const b = o1.body as { challengeId: string; options: { challenge: string } }
-    const r = await authAction(
-      'register-verify',
-      { challengeId: b.challengeId, response: { id: 'pkB', challenge: b.options.challenge } },
-      t.deps(caller),
-    )
-    expect(r).toMatchObject({ status: 409, body: { error: 'passkey_exists' } })
-    expect([...t.passkeys.keys()]).toEqual(['pkA'])
-  })
-
   it('ほかの人の challenge で、自分のアカウントにパスキーは足せない', async () => {
     const t = setup()
     const a = await t.register({ kind: 'none' }, 'pkA')
@@ -339,28 +324,8 @@ describe('復元コード', () => {
   })
 })
 
-describe('Clerk からの引き継ぎ', () => {
-  it('Clerk でログイン中にパスキーを作ると、同じ ID のアカウントになり、セッションと復元コードが出る', async () => {
-    const t = setup()
-    const r = await t.register({ kind: 'clerk', userId: 'user_abc' }, 'pk1')
-    expect(r.body).toMatchObject({ userId: 'user_abc', recoveryCode: expect.any(String) })
-    expect(r.setSession).toMatch(/^nts_/)
-    expect(t.users.has('user_abc')).toBe(true)
-    expect((await t.login('pk1')).body.userId).toBe('user_abc')
-  })
-
-  it('別の端末で引き継ぎ済み（パスキーがある）なら、もう作れない', async () => {
-    const t = setup()
-    await t.register({ kind: 'clerk', userId: 'user_abc' }, 'pk1')
-    const o = await authAction(
-      'register-options',
-      {},
-      t.deps({ kind: 'clerk', userId: 'user_abc' }),
-    )
-    expect(o).toMatchObject({ status: 409, body: { error: 'passkey_exists' } })
-  })
-
-  it('ログインしていない人は、Clerk の ID のアカウントを作れない', async () => {
+describe('前の形の ID（user_…）', () => {
+  it('ログインしていない人は、前の形の ID のアカウントを作れない', async () => {
     const t = setup()
     await t.db.saveChallenge({
       id: 'c1',

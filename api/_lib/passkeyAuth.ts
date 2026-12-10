@@ -24,11 +24,10 @@ export interface WebAuthn {
   verifyAuthenticationResponse: typeof verifyAuthenticationResponse
 }
 
-/** だれがログインしているか（Cookie のセッション、または引き継ぎの間の Clerk） */
+/** だれがログインしているか（Cookie のセッション） */
 export type Caller =
   | { kind: 'none' }
   | { kind: 'session'; userId: string; tokenHash: string; passkeyId: string | null }
-  | { kind: 'clerk'; userId: string }
 
 export interface AuthDeps {
   db: SocialDb
@@ -201,6 +200,7 @@ export async function authAction(
       }
       // ログイン中なら、その人の challenge でなければ断る（ほかの人のアカウントにパスキーを足させない）
       if (me && ch.userId !== me) return fail(400, 'challenge')
+      // 前の Clerk の形の ID（user_…）は、ログインせずに作らせない
       if (!me && ch.userId.startsWith('user_')) return fail(400, 'challenge')
       let verified
       try {
@@ -230,10 +230,10 @@ export async function authAction(
       })
       // 復元コードで入ったとき：なくしたパスキーと置きかえる（パスキーは1人1つまで）
       if (recovering(caller)) await db.deleteOtherPasskeys(userId, credential.id)
-      // 新しいアカウント・Clerk からの引き継ぎ・復元コードで入ったあと：復元コードを出す
-      // （ログイン中にパスキーを作るのは、この3つのときだけ。1つまでなので、ほかにはない）
+      // 新しいアカウント・復元コードで入ったあと：復元コードを出す
+      // （ログイン中にパスキーを作るのは、復元コードで入ったときだけ。1つまでなので、ほかにはない）
       const recoveryCode = await issueRecoveryCode(db, userId)
-      // まだ自前のセッションがなければ（新しいアカウント・引き継ぎ）、ログインさせる
+      // まだセッションがなければ（新しいアカウント）、ログインさせる
       const token =
         caller.kind === 'session' ? undefined : await startSession(db, userId, credential.id, now)
       return {

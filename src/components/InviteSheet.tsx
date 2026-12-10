@@ -2,7 +2,6 @@ import { useAuth } from '../auth/session'
 import { useEffect, useState } from 'react'
 import { useFriends, type LookupResult } from '../social/friends'
 import { clearInvite, usePendingInvite } from '../social/invite'
-import { useSocialAvailable } from '../social/SocialContext'
 import { useMyProfile } from '../social/useMyProfile'
 import { Avatar } from './Avatar'
 import { CodeCopy } from './CodeCopy'
@@ -15,14 +14,13 @@ const primaryBtn =
 /**
  * 招待リンク（/f/コード）から開いたときのシート。
  * ログインしてプロフィールがあれば、招待した人を出して、そのまま申請できる。
- * そうでなければ、コードと、アプリで入れる手順を出す
+ * ログインしていない・プロフィールがなければ、コードと、アプリで入れる手順を出す
  */
 export function InviteSheet() {
   const code = usePendingInvite()
-  const available = useSocialAvailable()
   return (
     <Sheet open={code !== null} title="フレンドの招待" onClose={clearInvite}>
-      {code && (available ? <SignedInvite code={code} /> : <CodeHelp code={code} />)}
+      {code && <SignedInvite code={code} />}
     </Sheet>
   )
 }

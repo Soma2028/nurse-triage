@@ -1,10 +1,9 @@
 import { lazy, Suspense } from 'react'
-import { useSocialAvailable } from '../social/SocialContext'
 import { Chara } from './Chara'
 import { Phrase } from './Phrase'
 import { ScreenLayout } from './ScreenLayout'
 
-// ログインは Clerk を使うので、別のファイルに分けて必要なときだけ読み込む
+// ログイン（パスキー）は、別のファイルに分けて必要なときだけ読み込む
 const WelcomeAccount = lazy(() =>
   import('./WelcomeAccount').then((m) => ({ default: m.WelcomeAccount })),
 )
@@ -21,8 +20,6 @@ const note = 'px-4 text-center text-xs leading-5 text-ink-muted'
  * 前にログインしていた人は、ログインすると保存してある課題が戻る
  */
 export function WelcomePage({ onDone }: { onDone: () => void }) {
-  const social = useSocialAvailable()
-
   return (
     <div className="h-full">
       <ScreenLayout title="ようこそ">
@@ -38,26 +35,18 @@ export function WelcomePage({ onDone }: { onDone: () => void }) {
           </div>
 
           <div className="flex flex-col gap-2">
-            {social ? (
-              <Suspense
-                fallback={
-                  <button type="button" disabled className={primaryBtn}>
-                    つないでいるよ
-                  </button>
-                }
-              >
-                <WelcomeAccount onDone={onDone} />
-              </Suspense>
-            ) : (
-              <p className="px-4 text-center text-sm leading-6 text-ink">
-                <Phrase text="いまはつながらないので、アカウントはあとで、せっていから作ってね。" />
-              </p>
-            )}
-            {social && (
-              <p className={note}>
-                <Phrase text="アカウントがあると、課題が保存されて、機種を変えても戻せるよ。前に作った人は、ログインすると課題が戻るよ。" />
-              </p>
-            )}
+            <Suspense
+              fallback={
+                <button type="button" disabled className={primaryBtn}>
+                  つないでいるよ
+                </button>
+              }
+            >
+              <WelcomeAccount onDone={onDone} />
+            </Suspense>
+            <p className={note}>
+              <Phrase text="アカウントがあると、課題が保存されて、機種を変えても戻せるよ。前に作った人は、ログインすると課題が戻るよ。" />
+            </p>
           </div>
 
           <div className="flex flex-col gap-2">

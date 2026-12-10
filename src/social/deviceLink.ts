@@ -32,9 +32,9 @@ export function forgetDeviceLink(): void {
 }
 
 /** ログアウトの前に呼ぶ：この端末から、ログインしている人を外す（もう応援の通知が届かないように） */
-export async function unlinkThisDevice(getToken: () => Promise<string | null>): Promise<void> {
+export async function unlinkThisDevice(): Promise<void> {
   const { deviceId, secret } = getPushState()
   forgetDeviceLink()
   if (!deviceId || !secret) return
-  await authedCall(getToken, 'DELETE', '/api/device', { deviceId, secret })
+  await authedCall('DELETE', '/api/device', { deviceId, secret })
 }

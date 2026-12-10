@@ -1,19 +1,16 @@
 /**
- * ログインした人の確認（Clerk）。API の処理は Identity インターフェースだけを使うので、テストではモックにできる。
+ * ログインした人の確認（パスキーで入ったセッション）。API の処理は Identity インターフェースだけを使うので、テストではモックにできる。
  */
-import { createClerkClient, verifyToken } from '@clerk/backend'
 import { SESSION_PREFIX, sessionUser } from './passkeyAuth.js'
 import type { SocialDb } from './socialDb.js'
 
 export interface Identity {
   /** セッショントークンを確かめ、ユーザー ID を返す。だめなら null */
   verify(token: string): Promise<string | null>
-  /** Clerk のアカウントを消す。もうなければ何もしない */
-  deleteUser(userId: string): Promise<void>
 }
 
 /**
- * トークンを受け付けるアプリの場所。本番は公開版のアドレスだけ。
+ * 書き込みを受け付けるアプリの場所（Origin）。本番は公開版のアドレスだけ。
  * プレビュー・手元では、その版のアドレスと localhost も受け付ける
  */
 export function authorizedParties(env: Record<string, string | undefined>): string[] {
@@ -32,52 +29,12 @@ export function authorizedParties(env: Record<string, string | undefined>): stri
   return parties
 }
 
-/** Authorization: Bearer <token> からトークンを取り出す */
-export function bearerToken(header: string | null): string | null {
-  if (!header?.startsWith('Bearer ')) return null
-  const token = header.slice('Bearer '.length).trim()
-  return token || null
-}
-
-export function clerkIdentity(
-  secretKey: string,
-  env: Record<string, string | undefined> = process.env,
-): Identity {
-  const client = createClerkClient({ secretKey })
-  const parties = authorizedParties(env)
+/** アプリのログイン：Cookie のセッション（nts_…）を確かめる */
+export function appIdentity(db: SocialDb): Identity {
   return {
     async verify(token) {
-      try {
-        const payload = await verifyToken(token, { secretKey, authorizedParties: parties })
-        return typeof payload.sub === 'string' ? payload.sub : null
-      } catch {
-        return null
-      }
-    },
-    async deleteUser(userId) {
-      try {
-        await client.users.deleteUser(userId)
-      } catch (e) {
-        // すでに消えているときは成功とみなす
-        if ((e as { status?: number }).status === 404) return
-        throw e
-      }
-    },
-  }
-}
-
-/**
- * アプリのログイン：Cookie のセッション（nts_…）なら自前で、ほかは Clerk（引き継ぎの間だけ。なければ断る）。
- * 退会のとき、Clerk の ID（user_…）なら Clerk のアカウントも消す
- */
-export function appIdentity(db: SocialDb, clerk: Identity | null): Identity {
-  return {
-    async verify(token) {
-      if (token.startsWith(SESSION_PREFIX)) return (await sessionUser(db, token))?.userId ?? null
-      return clerk ? clerk.verify(token) : null
-    },
-    async deleteUser(userId) {
-      if (clerk && userId.startsWith('user_')) await clerk.deleteUser(userId)
+      if (!token.startsWith(SESSION_PREFIX)) return null
+      return (await sessionUser(db, token))?.userId ?? null
     },
   }
 }

@@ -1,6 +1,6 @@
 /**
  * ホームに出す「フレンドの様子」の数だけを、フレンドの一覧の保存（localStorage）から読む。
- * Clerk を使わないので main の JS に入れてよい（friends.ts は Clerk を使うので入れない）。
+ * 小さいので main の JS に入れてよい（friends.ts は大きいので入れない）。
  * 一覧が新しくなったら friends.ts が FRIENDS_EVENT を出し、ここが読み直す
  */
 import { useSyncExternalStore } from 'react'

@@ -1,9 +1,8 @@
 /**
  * フレンド（/api/friends）。一覧は localStorage にも置き、次に開いたときにすぐ出す。
- * ClerkProvider の中でだけ使う。
  */
 import { useAuth } from '../auth/session'
-import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { authedCall } from './api'
 import { PROFILE_ICONS, isPhoto, type ProfileIcon } from './profile'
 import { STAMP_KEYS, type Stamp } from './stamps'
@@ -149,16 +148,11 @@ export interface ActResult {
  * フレンドの一覧。enabled（プロフィールがある）のときだけ読み込む
  */
 export function useFriends(enabled: boolean) {
-  const { isLoaded, isSignedIn, userId, getToken } = useAuth()
-  // getToken が描くたびに変わっても、読み込みが何度も走らないよう ref に入れておく
-  const tokenRef = useRef(getToken)
-  useEffect(() => {
-    tokenRef.current = getToken
-  })
+  const { isLoaded, isSignedIn, userId } = useAuth()
 
   const load = useCallback(async () => {
     if (!userId) return
-    const r = await authedCall(() => tokenRef.current(), 'GET', '/api/friends')
+    const r = await authedCall('GET', '/api/friends')
     const data = toFriendState(r.data)
     if (r.ok && data) set({ userId, data, error: null })
     else {
@@ -171,7 +165,7 @@ export function useFriends(enabled: boolean) {
   }, [userId])
 
   useEffect(() => {
-    // Clerk の読み込み中は、ログインしているかまだわからない。保存しておいた一覧を消さずに待つ
+    // ログインを確かめている間は、ログインしているかまだわからない。保存しておいた一覧を消さずに待つ
     // （消すと、ホームのフレンドの様子が起動のたびに一度消える）
     if (!isLoaded) return
     if (!isSignedIn || !userId) {
@@ -185,7 +179,7 @@ export function useFriends(enabled: boolean) {
   const act = useCallback(
     async (action: FriendAction): Promise<ActResult> => {
       if (!userId) return { error: 'network' }
-      const r = await authedCall(() => tokenRef.current(), 'POST', '/api/friends', action)
+      const r = await authedCall('POST', '/api/friends', action)
       const data = toFriendState(r.data)
       if (r.ok && data) {
         set({ userId, data, error: null })
@@ -200,7 +194,7 @@ export function useFriends(enabled: boolean) {
   const current = useSyncExternalStore(subscribe, getStore, getStore)
   /** 招待リンクのコードの持ち主と、いまの関係を調べる（申請はしない） */
   const lookup = useCallback(async (code: string): Promise<LookupResult> => {
-    const r = await authedCall(() => tokenRef.current(), 'POST', '/api/friends', {
+    const r = await authedCall('POST', '/api/friends', {
       action: 'lookup',
       code,
     })

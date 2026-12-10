@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { deleteAccount } from './account.js'
-import { authorizedParties, bearerToken } from './identity.js'
+import { authorizedParties } from './identity.js'
 import { fakeSocial } from './socialFake.js'
 
 describe('deleteAccount', () => {
@@ -11,28 +11,18 @@ describe('deleteAccount', () => {
     expect(calls).toEqual([])
   })
 
-  it('先にこちらのデータを消し、そのあと Clerk のアカウントを消す', async () => {
+  it('その人のデータを消す', async () => {
     const { deps, calls } = fakeSocial()
     expect(await deleteAccount('good', deps)).toEqual({ status: 200, body: { ok: true } })
-    expect(calls).toEqual(['db:user_1', 'clerk:user_1'])
+    expect(calls).toEqual(['db:user_1'])
   })
 
-  it('DB で失敗したら、Clerk のアカウントは消さない', async () => {
-    const { deps, calls } = fakeSocial()
+  it('DB で失敗したら、エラーにする（もう一度押せば続きから消える）', async () => {
+    const { deps } = fakeSocial()
     deps.db.deleteUserData = vi.fn(async () => {
       throw new Error('db down')
     })
     await expect(deleteAccount('good', deps)).rejects.toThrow('db down')
-    expect(calls).toEqual([])
-  })
-})
-
-describe('bearerToken', () => {
-  it('Bearer のあとのトークンだけを取り出す', () => {
-    expect(bearerToken('Bearer abc.def')).toBe('abc.def')
-    expect(bearerToken('Bearer ')).toBeNull()
-    expect(bearerToken('abc')).toBeNull()
-    expect(bearerToken(null)).toBeNull()
   })
 })
 

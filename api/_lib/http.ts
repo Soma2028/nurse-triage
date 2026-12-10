@@ -5,13 +5,7 @@ import type { SocialDeps } from './account.js'
 import { neonDb } from './db.js'
 import { MissingEnvError, readEnv, readSocialEnv } from './env.js'
 import * as simpleWebAuthn from '@simplewebauthn/server'
-import {
-  appIdentity,
-  authorizedParties,
-  bearerToken,
-  clerkIdentity,
-  type Identity,
-} from './identity.js'
+import { appIdentity, authorizedParties } from './identity.js'
 import { authAction, sessionUser, SESSION_DAYS, type Caller } from './passkeyAuth.js'
 import { NotReadyError, neonSocialDb } from './socialDb.js'
 import type { Deps, Result } from './handlers.js'
@@ -103,22 +97,20 @@ export async function handle(
   }
 }
 
-let socialDeps: (SocialDeps & { clerk: Identity | null }) | undefined
+let socialDeps: SocialDeps | undefined
 
-function getSocialDeps(): SocialDeps & { clerk: Identity | null } {
+function getSocialDeps(): SocialDeps {
   // e2e（e2e/apiDeps.ts）だけ：手元の Postgres を使う。本番では入らない
-  const e2e = (globalThis as { __nurseTriageSocialDeps?: typeof socialDeps }).__nurseTriageSocialDeps
+  const e2e = (globalThis as { __nurseTriageSocialDeps?: typeof socialDeps })
+    .__nurseTriageSocialDeps
   if (e2e) return e2e
   if (!socialDeps) {
     const env = readSocialEnv()
-    const { VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, CLERK_SECRET_KEY } = process.env
+    const { VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY } = process.env
     const db = neonSocialDb(env.DATABASE_URL)
-    // Clerk は引き継ぎの間だけ（鍵がなければ、パスキーのログインだけ）
-    const clerk = CLERK_SECRET_KEY ? clerkIdentity(CLERK_SECRET_KEY) : null
     socialDeps = {
       db,
-      clerk,
-      identity: appIdentity(db, clerk),
+      identity: appIdentity(db),
       limiter: neonRateLimiter(env.DATABASE_URL),
       sendPush:
         VAPID_SUBJECT && VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY
@@ -160,9 +152,9 @@ export function allowedOrigin(request: Request, env = process.env): string | nul
   return origin && authorizedParties(env).includes(origin) ? origin : null
 }
 
-/** ログインの証：Cookie のセッション、なければ Authorization: Bearer（引き継ぎの間の Clerk） */
+/** ログインの証：Cookie のセッション */
 function requestToken(request: Request): string | null {
-  return readCookie(request, SESSION_COOKIE) ?? bearerToken(request.headers.get('authorization'))
+  return readCookie(request, SESSION_COOKIE)
 }
 
 /** 例外を、ログに残して 500・503 にする（handleAuthed・handleAuth で共通） */
@@ -201,7 +193,7 @@ async function readBody(
 }
 
 /**
- * ログインした人向けの API。ログインの証（Cookie のセッション、または引き継ぎの間の Clerk のトークン）と、
+ * ログインした人向けの API。ログインの証（Cookie のセッション）と、
  * 本文の JSON を処理に渡す。書き込みは Origin がこのアプリのものでなければ 403
  */
 export async function handleAuthed(
@@ -220,20 +212,12 @@ export async function handleAuthed(
   }
 }
 
-/** だれがログインしているか（Cookie のセッション、なければ引き継ぎの間の Clerk） */
-async function currentCaller(
-  request: Request,
-  deps: SocialDeps & { clerk: Identity | null },
-): Promise<Caller> {
+/** だれがログインしているか（Cookie のセッション） */
+async function currentCaller(request: Request, deps: SocialDeps): Promise<Caller> {
   const cookie = readCookie(request, SESSION_COOKIE)
   if (cookie) {
     const s = await sessionUser(deps.db, cookie)
     if (s) return { kind: 'session', ...s }
-  }
-  const bearer = bearerToken(request.headers.get('authorization'))
-  if (bearer && deps.clerk) {
-    const userId = await deps.clerk.verify(bearer)
-    if (userId) return { kind: 'clerk', userId }
   }
   return { kind: 'none' }
 }

@@ -1,6 +1,5 @@
 /**
  * 招待リンク（/f/コード）。開いたときにコードを取り出し、アドレスは / に戻す（再読み込みで二度出ないように）。
- * Clerk を使わないので、ClerkProvider の外でも使える。
  */
 import { useSyncExternalStore } from 'react'
 

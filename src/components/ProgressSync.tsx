@@ -1,5 +1,5 @@
 import { useAuth } from '../auth/session'
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import { authedCall } from '../social/api'
 import type { MyProgress } from '../social/progress'
 import { useMyProfile } from '../social/useMyProfile'
@@ -12,15 +12,11 @@ let lastSent: string | null = null
 
 /**
  * 今日の進み具合（今日完了にした数・赤の数）を、変わったら /api/progress に送る。何も描かない。
- * ログインしていて、プロフィールがあり、「見せる」がオンのときだけ送る。Clerk を使うので App から必要なときだけ読み込む
+ * ログインしていて、プロフィールがあり、「見せる」がオンのときだけ送る。SocialSync の中に置く
  */
 export function ProgressSync({ progress }: { progress: MyProgress }) {
-  const { isSignedIn, userId, getToken } = useAuth()
+  const { isSignedIn, userId } = useAuth()
   const me = useMyProfile()
-  const tokenRef = useRef(getToken)
-  useEffect(() => {
-    tokenRef.current = getToken
-  })
 
   const share = !!me.profile && me.profile.shareProgress !== false
   const snapshot = JSON.stringify(progress)
@@ -30,12 +26,7 @@ export function ProgressSync({ progress }: { progress: MyProgress }) {
     const key = `${userId}:${snapshot}`
     if (lastSent === key) return
     const timer = window.setTimeout(async () => {
-      const r = await authedCall(
-        () => tokenRef.current(),
-        'PUT',
-        '/api/progress',
-        JSON.parse(snapshot),
-      )
+      const r = await authedCall('PUT', '/api/progress', JSON.parse(snapshot))
       // 送れなかったら次に数が変わったときか、アプリを開いたときにまた送る
       if (r.ok) lastSent = key
     }, SYNC_DEBOUNCE_MS)

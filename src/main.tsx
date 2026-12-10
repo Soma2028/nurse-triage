@@ -46,7 +46,6 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     {/* 「視差効果を減らす」の人には、動きを控えめにする */}
     <MotionConfig reducedMotion="user">
-      {/* ログインはパスキー（Clerk は使わない）。前の Clerk のアカウントの引き継ぎだけ、App の MigrationGate が読み込む */}
       <Root inviteCode={invitePageCode} install={install} app={app} />
     </MotionConfig>
   </StrictMode>,

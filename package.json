@@ -14,8 +14,6 @@
     "e2e": "playwright test"
   },
   "dependencies": {
-    "@clerk/backend": "^3.32.0",
-    "@clerk/react": "^6.19.5",
     "@neondatabase/serverless": "^1.2.1",
     "@simplewebauthn/browser": "^14.0.0",
     "@simplewebauthn/server": "^14.1.0",
