@@ -1,10 +1,9 @@
 import { CircleAlert } from 'lucide-react'
 import type { Analysed } from '../types'
 import { formatHours } from '../utils/format'
-import { Phrase } from './Phrase'
 
 /**
- * 締切が最も早い時間不足の課題について、2行で知らせる（太字の「時間が約1.6h足りない」と、長ければ2行まで折り返す「『課題名』まで」）。
+ * 締切が最も早い時間不足の課題について、2行で知らせる（太字の「時間が約1.6h足りない」と、入らなければ2行に分ける「締切順に見ると『課題名』まで」。長い課題名は名前を切り「まで」は残す）。
  * 色は付けず（赤はタッグだけ）、白い面に太字で出す。
  */
 export function OverloadWarning({ a }: { a: Analysed | undefined }) {
@@ -17,9 +16,14 @@ export function OverloadWarning({ a }: { a: Analysed | undefined }) {
       <CircleAlert aria-hidden className="size-5 shrink-0" strokeWidth={2.25} />
       <span className="min-w-0 flex-1">
         <b className="block font-bold">時間が約{formatHours(a.shortage)}足りない</b>
-        {/* 課題名が長ければ、文節の切れ目で2行まで折り返す（カッコの途中で切らない） */}
-        <span className="line-clamp-2 text-ink-muted">
-          <Phrase text={`締切順に見ると『${a.task.title}』まで`} />
+        {/* 「締切順に見ると」と「『課題名』まで」に分け、入らなければ後ろを次の行に送る。
+            それでも長い課題名は名前のほうを「…」で切り、いちばん大事な「まで」は残す */}
+        <span className="flex min-w-0 flex-wrap text-ink-muted">
+          <span className="whitespace-nowrap">締切順に見ると</span>
+          <span className="flex max-w-full min-w-0 shrink-0">
+            <span className="min-w-0 truncate">『{a.task.title}</span>
+            <span className="shrink-0 whitespace-nowrap">』まで</span>
+          </span>
         </span>
       </span>
     </p>

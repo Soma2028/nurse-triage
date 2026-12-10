@@ -2,7 +2,7 @@ import { useState, type CSSProperties } from 'react'
 import { TRIAGE_STYLE } from '../constants'
 import type { Analysed } from '../types'
 import { sliderInputStep, snapProgress } from '../logic/progress'
-import { formatDue, formatHours, formatRemaining } from '../utils/format'
+import { formatDay, formatDue, formatHours, formatRemaining } from '../utils/format'
 import { Phrase } from './Phrase'
 
 /**
@@ -84,7 +84,7 @@ export function TagChip({
   )
 }
 
-/** 「今すぐ ・ あと10時間 ・ 11/25(水) 8:30」。狭いときは後ろの締切の日時から切れる */
+/** 「今すぐ ・ あと10時間 ・ 11/25(水) 8:30」（くわしいページ）。狭いときは後ろの締切の日時から切れる */
 export function TaskMeta({ a }: { a: Analysed }) {
   return (
     <>
@@ -173,19 +173,38 @@ export function ProgressBar({ a, label = '進捗' }: { a: Analysed; label?: stri
 }
 
 /** 課題の1行（白い面の一覧の中に並べる）。押すと、くわしいことと操作のページを開く */
-export function TaskRow({ a, rank, onOpen }: { a: Analysed; rank: number; onOpen: () => void }) {
+export function TaskRow({
+  a,
+  rank,
+  onOpen,
+  selected = false,
+}: {
+  a: Analysed
+  rank: number
+  onOpen: () => void
+  /** iPad の横・PC で、となりにくわしいページを出している行 */
+  selected?: boolean
+}) {
   return (
     <button
       type="button"
       onClick={onOpen}
+      aria-current={selected ? 'true' : undefined}
       aria-label={`${rank}番目・${TRIAGE_STYLE[a.triage].name}「${a.label}」 ${a.task.title}`}
-      className="flex min-h-16 w-full items-center gap-3 px-4 py-2 text-left transition hover:bg-paper"
+      className={`flex min-h-16 w-full items-center gap-3 px-4 py-2 text-left transition ${
+        selected ? 'bg-primary-soft' : 'hover:bg-paper'
+      }`}
     >
       <TagChip a={a} rank={rank} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-base font-bold text-ink">{a.task.title}</span>
-        <span className="block truncate text-xs text-ink-muted">
-          <TaskMeta a={a} />
+        {/* 「今すぐ ・ あと2日 ・ 12/13(日)」。一覧では時刻を省き（くわしいページで見せる）、
+            それでも入らなければ日付を途中で切らずに丸ごと隠す（1行の高さで、入らない分は次の行に送って見せない） */}
+        <span className="flex h-4 flex-wrap overflow-hidden text-xs text-ink-muted">
+          <span className="whitespace-nowrap">
+            {a.label} ・ <b className="text-ink">{formatRemaining(a.ms)}</b>
+          </span>
+          <span className="whitespace-nowrap">&nbsp;・ {formatDay(a.task.due)}</span>
         </span>
       </span>
       {/* 進み具合。行全体が押せるので「›」は置かず、そのぶん課題名と締切に幅を回す */}

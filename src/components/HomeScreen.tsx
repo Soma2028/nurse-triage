@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import { useState, type ReactNode, type UIEvent } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type UIEvent } from 'react'
 import { studyNudgeText, type HomeView, type StudyNudge } from '../logic/home'
 import { enter } from '../motion'
 import type { Analysed, ClassSlot, Plan, Timetable } from '../types'
@@ -91,17 +91,24 @@ function NextCard({
   onOpen,
   onComplete,
   onAdvance,
+  maxHeight,
 }: {
   a: Analysed
   rank: number
   onOpen: () => void
   onComplete: () => void
   onAdvance: () => void
+  /** となりにのぞいているカードを、今のカードの高さで切る（カルーセルが一番高いカードに合わせて伸びないように） */
+  maxHeight?: number
 }) {
   const { task, ms } = a
   const short = ms >= 0 && Math.round(a.shortage * 10) >= 1
   return (
-    <article className="ui-card ui-card-raised flex overflow-hidden" aria-label={task.title}>
+    <article
+      className="ui-card ui-card-raised flex overflow-hidden"
+      style={maxHeight ? { maxHeight } : undefined}
+      aria-label={task.title}
+    >
       <TriageTag a={a} rank={rank} />
       <div className="flex min-w-0 flex-1 flex-col px-4 py-4">
         <button
@@ -295,6 +302,17 @@ function NextCarousel({
   const [index, setIndex] = useState(0)
   const many = items.length > 1
   const current = Math.min(index, items.length - 1)
+  // 今のカードの高さ。となりのカードをこの高さで切り、カードの下に空きができないようにする
+  // （カードは中身の高さのまま。一番高いカードに合わせて伸ばすと、カードの中に空きができる）
+  const cards = useRef<(HTMLDivElement | null)[]>([])
+  const [height, setHeight] = useState<number>()
+  useEffect(() => {
+    const el = cards.current[current]
+    if (!el) return
+    const ro = new ResizeObserver(() => setHeight(el.offsetHeight))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [current, items.length])
 
   const onScroll = (e: UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget
@@ -322,11 +340,15 @@ function NextCarousel({
             role="group"
             aria-roledescription="カード"
             aria-label={`${i + 1}枚目 / ${items.length}枚`}
+            ref={(el) => {
+              cards.current[i] = el
+            }}
             className={`shrink-0 snap-start ${many ? 'w-[85%]' : 'w-full'}`}
           >
             <NextCard
               a={a}
               rank={rankOf(a)}
+              maxHeight={i === current ? undefined : height}
               onOpen={() => onOpen(a.task.id)}
               onAdvance={() => onAdvance(a)}
               onComplete={() => onComplete(a.task.id)}
@@ -412,84 +434,92 @@ export function HomeScreen({
             onRemove={onRemove}
           />
         ) : (
-          <ScreenLayout title={date} note={dayNote} onAdd={onAdd}>
-            {/* ホームの文は、文節の切れ目でだけ折り返す（Phrase） */}
-            <div className="ui-text flex flex-col gap-4">
-              {analysed.length > 0 && (
-                <TodayHeader
-                  progress={todayProgress(worked, plan)}
-                  hours={plan.hours}
-                  urgent={redCount + blackCount > 0}
-                  friends={friendsLine}
-                />
-              )}
-
-              <OverloadWarning a={shortage} />
-
-              {analysed.length === 0 ? (
-                <>
-                  {hasDone ? (
-                    <Empty
-                      mood="happy"
-                      lines={['課題はぜんぶ片づいたよ。', '新しい課題は右下の＋から追加してね。']}
-                    />
-                  ) : (
-                    <Empty
-                      mood="normal"
-                      lines={['まだ課題がないよ。', '右下の＋から追加してね。']}
-                    />
-                  )}
-                  {friendsLine && <div className="px-2">{friendsLine}</div>}
-                </>
-              ) : next.length > 0 ? (
-                <motion.section
-                  aria-labelledby="next-heading"
-                  className="flex flex-col gap-2"
-                  {...enter(0)}
-                >
-                  <h2 id="next-heading" className={`${label} flex items-baseline justify-between`}>
-                    つぎにやる
-                    {next.length > 1 && <span className="tabular-nums">{next.length}件</span>}
-                  </h2>
-                  <NextCarousel
-                    items={next}
-                    rankOf={(a) => analysed.indexOf(a) + 1}
-                    onOpen={setOpenId}
-                    onAdvance={(a) =>
-                      onSetProgress(a.task.id, Math.min(100, a.task.progress + PROGRESS_STEP))
-                    }
-                    onComplete={onComplete}
+          <ScreenLayout title={date} note={dayNote} onAdd={onAdd} width="wide">
+            {/* ホームの文は、文節の切れ目でだけ折り返す（Phrase）。
+                iPad の横・PC では2列：左に今日のぶん・つぎにやる、右に今日のプラン・ほかの急ぎ */}
+            <div className="ui-text flex flex-col gap-4 desk:grid desk:grid-cols-2 desk:items-start desk:gap-6">
+              <div className="flex min-w-0 flex-col gap-4">
+                {analysed.length > 0 && (
+                  <TodayHeader
+                    progress={todayProgress(worked, plan)}
+                    hours={plan.hours}
+                    urgent={redCount + blackCount > 0}
+                    friends={friendsLine}
                   />
-                </motion.section>
-              ) : null}
+                )}
 
-              {classes.length > 0 && (
-                <motion.div {...enter(0.04)}>
-                  <TodayClasses
-                    classes={classes}
-                    onEdit={(c) => setSlotTarget({ weekday: c.weekday, period: c.period })}
-                  />
-                </motion.div>
-              )}
+                <OverloadWarning a={shortage} />
 
-              {analysed.length > 0 && (
-                <motion.div {...enter(0.08)}>
-                  <TodayPlan plan={plan} />
-                </motion.div>
-              )}
-
-              {urgent.length > 0 && (
-                <Group label="ほかの急ぎ">
-                  {urgent.map((a) => (
-                    <TaskRow
-                      key={a.task.id}
-                      a={a}
-                      rank={analysed.indexOf(a) + 1}
-                      onOpen={() => setOpenId(a.task.id)}
+                {analysed.length === 0 ? (
+                  <>
+                    {hasDone ? (
+                      <Empty
+                        mood="happy"
+                        lines={['課題はぜんぶ片づいたよ。', '新しい課題は右下の＋から追加してね。']}
+                      />
+                    ) : (
+                      <Empty
+                        mood="normal"
+                        lines={['まだ課題がないよ。', '右下の＋から追加してね。']}
+                      />
+                    )}
+                    {friendsLine && <div className="px-2">{friendsLine}</div>}
+                  </>
+                ) : next.length > 0 ? (
+                  <motion.section
+                    aria-labelledby="next-heading"
+                    className="flex flex-col gap-2"
+                    {...enter(0)}
+                  >
+                    <h2
+                      id="next-heading"
+                      className={`${label} flex items-baseline justify-between`}
+                    >
+                      つぎにやる
+                      {next.length > 1 && <span className="tabular-nums">{next.length}件</span>}
+                    </h2>
+                    <NextCarousel
+                      items={next}
+                      rankOf={(a) => analysed.indexOf(a) + 1}
+                      onOpen={setOpenId}
+                      onAdvance={(a) =>
+                        onSetProgress(a.task.id, Math.min(100, a.task.progress + PROGRESS_STEP))
+                      }
+                      onComplete={onComplete}
                     />
-                  ))}
-                </Group>
-              )}
+                  </motion.section>
+                ) : null}
+              </div>
+
+              <div className="flex min-w-0 flex-col gap-4">
+                {classes.length > 0 && (
+                  <motion.div {...enter(0.04)}>
+                    <TodayClasses
+                      classes={classes}
+                      onEdit={(c) => setSlotTarget({ weekday: c.weekday, period: c.period })}
+                    />
+                  </motion.div>
+                )}
+
+                {analysed.length > 0 && (
+                  <motion.div {...enter(0.08)}>
+                    <TodayPlan plan={plan} />
+                  </motion.div>
+                )}
+
+                {urgent.length > 0 && (
+                  <Group label="ほかの急ぎ">
+                    {urgent.map((a) => (
+                      <TaskRow
+                        key={a.task.id}
+                        a={a}
+                        rank={analysed.indexOf(a) + 1}
+                        onOpen={() => setOpenId(a.task.id)}
+                      />
+                    ))}
+                  </Group>
+                )}
+              </div>
             </div>
           </ScreenLayout>
         )}

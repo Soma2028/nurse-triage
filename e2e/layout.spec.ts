@@ -53,3 +53,33 @@ test('PC の幅では左にメニューが出て、横にスクロールしな�
   await expect(page.getByRole('heading', { level: 1, name: 'せってい' })).toBeVisible()
   await page.close()
 })
+
+/** iPad：縦（mini・ふつう）は細い左のメニュー、横は名前つきの左のメニューと2列 */
+const TABLETS = [
+  { name: 'iPad mini 縦', width: 744, height: 1133 },
+  { name: 'iPad 縦', width: 820, height: 1180 },
+  { name: 'iPad 横', width: 1180, height: 820 },
+]
+
+for (const tablet of TABLETS) {
+  test(`${tablet.name}では左にメニューが出て、どのタブもページ全体が動かない`, async ({
+    browser,
+  }) => {
+    const page = await browser.newPage({
+      ...PC,
+      viewport: { width: tablet.width, height: tablet.height },
+      hasTouch: true,
+    })
+    await page.goto('/')
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    // 下のタブは出ない（メニューは左だけ）
+    await expect(page.getByRole('navigation', { name: 'メニュー' })).toHaveCount(1)
+    for (const tab of [...TABS, 'せってい']) {
+      await page.getByRole('button', { name: tab, exact: true }).first().click()
+      await page.waitForTimeout(400)
+      await expectNoPageScroll(page)
+    }
+    await expect(page.getByRole('heading', { level: 1, name: 'せってい' })).toBeVisible()
+    await page.close()
+  })
+}

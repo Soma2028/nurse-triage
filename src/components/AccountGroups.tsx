@@ -170,7 +170,13 @@ function SignedProfileGroup({ onOpenFriends }: { onOpenFriends: () => void }) {
             ) : (
               <LinkRow
                 icon={LogIn}
-                label="ログインしてフレンドとつながる"
+                label={
+                  // 1行だと 393px でも切れるので、「ログイン」と、何ができるかの小さな1行に分ける
+                  <>
+                    <span className="block">ログイン</span>
+                    <span className="block text-xs text-ink-muted">フレンドとつながる・課題を保存</span>
+                  </>
+                }
                 value={isLoaded ? undefined : 'つないでいるよ'}
                 disabled={!isLoaded}
                 onClick={() => setLoginOpen(true)}
