@@ -62,9 +62,9 @@
 - 保存は `nurse-triage-v1` の `schedule`（キーはローカル時刻の `YYYY-MM-DD`）。60日より前の印は読み込み時に消す
 - 日付の境界はローカル時刻の0時。テストは `TZ=Asia/Tokyo` で動かす（`npm run test` に設定済み）
 
-## 通知機能（作っている途中）
+## 通知機能（実装済み）
 
-- `SPEC-push.md` の段階どおりに進める。段階6（README）まで済み。cron-job.org は15分おきに動いている。テーブルは Neon（iad1）に作成済み
+- `SPEC-push.md` の段階1〜6はすべて済み。2026-12-10 に iPhone の実機で、締切の少し前・前の日の通知が届くこと、完了にした課題には届かないこと、課題名を出さない設定で種類名になることを確かめた（テスト通知のボタンはないので、時刻を近くにした課題で確かめる）。cron-job.org は15分おきに動いている。テーブルは Neon（iad1）に作成済み
 - service worker（`public/sw.js`）は通知と、電波がないときに開けるようにする役。覚えるのは、ページ（電波を先に、だめなら覚えた index.html）・`/assets/`（一度取れば覚えたもの）・アイコンなどの決まったファイルだけ。`/api/` と、新しい版の確認の `fetch('/')`（ページを開くリクエストではない）には手を出さない（古い画面が残らないように）。`vercel.json` で `/sw.js` は `no-cache`。電波がないときのテストは `e2e/offline.spec.ts`（Playwright の WebKit は service worker を動かさないので Chromium）
 - `registerServiceWorker` は、main.tsx がログインのキーを待つ間にページの load が終わっていても、すぐ登録する（load を待つと登録されないことがあった）
 - 課題名はサーバーに送らないのが初期設定（課題名に患者の情報が入りやすいため）
