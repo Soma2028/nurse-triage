@@ -448,7 +448,7 @@ export function HomeScreen({
                   />
                 )}
 
-                <OverloadWarning a={shortage} />
+                <OverloadWarning a={shortage} onOpen={setOpenId} />
 
                 {analysed.length === 0 ? (
                   <>

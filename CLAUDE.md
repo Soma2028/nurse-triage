@@ -130,6 +130,7 @@
 - ファイルのバックアップ（書き出し・読み込み）はやめ、ログインした人の課題・予定・せっていをサーバーに置く形にした（ユーザーが決めた。2026-11-30）。**課題名もサーバーに置く**（それまでの「課題名を送らない」はやめた。通知とフレンドは今までどおり課題名を使わない）
 - テーブルは `migrations/007_user_data.sql`（1人1行。`nurse-triage-v1` と同じ形の JSON と rev）。API は `/api/data`（GET・PUT。PUT は baseRev がちがえば 409）
 - 端末は `DataSync`（SocialSync の中）。決め方と流れは `src/sync/cloudData.ts`（`decide`・`syncOnce`。テストは `cloudData.test.ts`）。`nurse-triage-cloud` に、最後にそろえた userId・rev・データの指紋を置く。端末に課題も完了も0件なら、たずねずにサーバーの分を使う
+- 2台の両方で変えていたら、`nurse-triage-cloud-base`（最後にそろえたときのデータ）と見くらべて合わせる（`src/sync/merge.ts`）。どっちを使うかたずねるのは、初めてそろえる端末と、前の分を覚えていないときだけ
 - 保存の形（`Persisted`）を変えるときは、古い形も `toPersisted` で読めるようにする（サーバーには古い端末が置いた分が残る）
 
 ## やらないこと（いまのところ）

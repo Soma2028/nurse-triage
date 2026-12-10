@@ -26,7 +26,7 @@ export function Reason({ a }: { a: Analysed }) {
   // これを出さないと「4.5h − 4h なのに 2.7h 足りない」と見えて、数が合わない
   const ahead = showShortage ? shortage + avail - remain : 0
   const showAhead = Math.round(ahead * 10) >= 1
-  const shortText = `このままだと${formatHours(shortage)}足りない`
+  const shortText = `このままだと約${formatHours(shortage)}足りない`
   return (
     <>
       <span className="block">{head}</span>

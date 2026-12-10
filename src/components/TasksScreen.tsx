@@ -105,7 +105,10 @@ export function TasksScreen({
           <div className={selected ? 'grid grid-cols-2 items-start gap-6' : ''}>
             {tab === 'open' ? (
               <div className="flex flex-col gap-2">
-                <OverloadWarning a={shortage} />
+                <OverloadWarning
+                  a={shortage}
+                  onOpen={(id) => (split ? setSelectedId(id) : setOpenId(id))}
+                />
                 {analysed.length === 0 ? (
                   <div className="flex items-center gap-4 px-2 py-4">
                     <Chara mood="happy" size={64} />
