@@ -5,6 +5,7 @@
 import type { AuthedResult } from '../social/api'
 import type { State } from '../store/reducer'
 import { toPersisted, type Persisted } from '../store/storage'
+import { mergeData } from './merge'
 
 /** 最後にサーバーとそろえたときの、だれの・どの rev か・この端末のデータの指紋 */
 export interface CloudMeta {
@@ -14,6 +15,8 @@ export interface CloudMeta {
 }
 
 const META_KEY = 'nurse-triage-cloud'
+/** 最後にそろえたときのデータ（2台の両方で変えたとき、見くらべて合わせるため） */
+const BASE_KEY = 'nurse-triage-cloud-base'
 
 export function readMeta(): CloudMeta | null {
   try {
@@ -34,10 +37,41 @@ export function saveMeta(meta: CloudMeta): void {
   }
 }
 
+/** そろえた：だれの・どの rev か・そのときのデータを覚える */
+export function saveSynced(userId: string, rev: number, data: Persisted): void {
+  const hash = hashData(data)
+  try {
+    localStorage.setItem(BASE_KEY, JSON.stringify({ hash, data }))
+  } catch {
+    // 覚えられなければ、両方で変えたときに合わせずにたずねるだけ
+    try {
+      localStorage.removeItem(BASE_KEY)
+    } catch {
+      // 何もできない
+    }
+  }
+  saveMeta({ userId, rev, hash })
+}
+
+/** 最後にそろえたときのデータ（覚えた指紋と合うときだけ） */
+export function readBase(hash: string): Persisted | null {
+  try {
+    const b = JSON.parse(localStorage.getItem(BASE_KEY) ?? 'null') as {
+      hash?: unknown
+      data?: unknown
+    } | null
+    if (!b || b.hash !== hash) return null
+    return toPersisted(b.data)
+  } catch {
+    return null
+  }
+}
+
 /** 退会したとき：次にログインした人とは、そろえ直す */
 export function forgetMeta(): void {
   try {
     localStorage.removeItem(META_KEY)
+    localStorage.removeItem(BASE_KEY)
   } catch {
     // 消せなくても、ほかの人がログインすれば userId がちがうので、そろえ直す
   }
@@ -73,14 +107,16 @@ export type Step =
   | { kind: 'none' } // そろっている
   | { kind: 'push'; baseRev: number } // この端末の分を置く
   | { kind: 'adopt' } // サーバーの分を使う
-  | { kind: 'ask' } // どちらも変わっている：どっちを使うか、たずねる
+  | { kind: 'merge' } // どちらも変わっている：前にそろえた分と見くらべて合わせる
+  | { kind: 'ask' } // どちらも変わっていて、合わせられない：どっちを使うか、たずねる
 
 /**
  * サーバーを読んだあと、どうするか。
  * - サーバーにまだなければ、この端末の分を置く
  * - この人とそろえたことがない端末（初めてログインした・別の人だった）：
  *   この端末にまだ課題がなければサーバーの分を使い、入れていればたずねる
- * - そろえたことがある端末：変わったほうを使う。どちらも変わっていればたずねる
+ * - そろえたことがある端末：変わったほうを使う。どちらも変わっていれば、前にそろえた分（base）が
+ *   あれば合わせ、なければたずねる
  */
 export function decide(input: {
   meta: CloudMeta | null
@@ -89,14 +125,17 @@ export function decide(input: {
   localUntouched: boolean
   serverRev: number
   serverHasData: boolean
+  /** 前にそろえたときのデータを覚えているか */
+  hasBase?: boolean
 }): Step {
-  const { meta, userId, localHash, localUntouched, serverRev, serverHasData } = input
+  const { meta, userId, localHash, localUntouched, serverRev, serverHasData, hasBase } = input
   if (!serverHasData) return { kind: 'push', baseRev: 0 }
   const linked = meta !== null && meta.userId === userId
   const localChanged = linked ? localHash !== meta.hash : !localUntouched
   const serverChanged = linked ? serverRev !== meta.rev : true
   if (!serverChanged) return localChanged ? { kind: 'push', baseRev: serverRev } : { kind: 'none' }
-  return localChanged ? { kind: 'ask' } : { kind: 'adopt' }
+  if (!localChanged) return { kind: 'adopt' }
+  return linked && hasBase ? { kind: 'merge' } : { kind: 'ask' }
 }
 
 /** 読む・置くのに使うもの（DataSync が store から作る。テストでは差し替える） */
@@ -109,14 +148,19 @@ export interface SyncIO {
   adopt: (server: Persisted, rev: number) => void
   /** どっちを使うか、たずねる */
   ask: (server: Persisted, rev: number) => void
+  /** 合わせた分をこの端末に入れる（入れたあとのデータを返す。古い印を消すので、渡したものと同じとは限らない） */
+  apply: (data: Persisted) => Persisted
 }
 
 /** この端末の分を置く。置けたら true、別の端末が先に置いていたら false、つながらなければ null */
-export async function pushLocal(io: SyncIO, baseRev: number): Promise<boolean | null> {
-  const { data } = io.local()
+export async function pushLocal(
+  io: SyncIO,
+  baseRev: number,
+  data: Persisted = io.local().data,
+): Promise<boolean | null> {
   const r = await io.call('PUT', { data, baseRev })
   if (r.ok && typeof r.data?.rev === 'number') {
-    saveMeta({ userId: io.userId, rev: r.data.rev, hash: hashData(data) })
+    saveSynced(io.userId, r.data.rev, data)
     return true
   }
   return r.status === 409 ? false : null
@@ -133,8 +177,11 @@ export async function syncOnce(io: SyncIO): Promise<void> {
     const rev = typeof r.data.rev === 'number' ? r.data.rev : 0
     const server = r.data.data ? toPersisted(r.data.data) : null
     const { data, hash } = io.local()
+    const meta = readMeta()
+    const base = meta && meta.userId === io.userId ? readBase(meta.hash) : null
     const step = decide({
-      meta: readMeta(),
+      meta,
+      hasBase: base !== null,
       userId: io.userId,
       localHash: hash,
       localUntouched: isUntouched(data),
@@ -144,6 +191,11 @@ export async function syncOnce(io: SyncIO): Promise<void> {
     if (step.kind === 'none') return
     if (step.kind === 'adopt' && server) return io.adopt(server, rev)
     if (step.kind === 'ask' && server) return io.ask(server, rev)
+    if (step.kind === 'merge' && server && base) {
+      const merged = io.apply(mergeData(base, data, server))
+      if ((await pushLocal(io, rev, merged)) !== false) return
+      continue
+    }
     if (step.kind === 'push' && (await pushLocal(io, step.baseRev)) !== false) return
   }
 }

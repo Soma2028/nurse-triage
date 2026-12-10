@@ -9,7 +9,7 @@ import {
   hashData,
   pushLocal,
   readMeta,
-  saveMeta,
+  saveSynced,
   syncOnce,
   type SyncIO,
 } from '../sync/cloudData'
@@ -30,7 +30,8 @@ const counts = (d: Persisted) => `課題 ${d.tasks.length}件・完了 ${d.done.
 /**
  * ログインしている人の課題・予定・せっていを /api/data に保存し、別の端末で変えた分を読む。
  * 変えたら2秒まとめて送る。開いたとき・ログインしたとき・アプリに戻ってきたときに読む。
- * この端末とサーバーのどちらも変わっていたら、どっちを使うかシートでたずねる。
+ * この端末とサーバーのどちらも変わっていたら、前にそろえた分と見くらべて合わせる（merge.ts）。
+ * 合わせられないとき（初めてそろえる・前の分を覚えていない）は、どっちを使うかシートでたずねる。
  * SocialSync の中に置く
  */
 export function DataSync() {
@@ -55,16 +56,23 @@ export function DataSync() {
   const snoozed = useRef(false)
   const lastPull = useRef(0)
 
-  /** サーバーの分を使う */
-  const adopt = useCallback(
-    (server: Persisted, rev: number, who: string) => {
-      const action: Action = { type: 'replaceAll', data: server, now: Date.now() }
+  /** この端末の分を置き換える。置き換えたあとのデータを返す（古い印を消すので、渡したものと同じとは限らない） */
+  const apply = useCallback(
+    (d: Persisted): Persisted => {
+      const action: Action = { type: 'replaceAll', data: d, now: Date.now() }
       dispatch(action)
-      // 置き換えたあとの指紋を覚える（古い印を消すので、server と同じとは限らない）
       const next = reducer(latest.current.state, action)
-      saveMeta({ userId: who, rev, hash: hashData(dataOf(next)) })
+      const nextData = dataOf(next)
+      latest.current = { state: next, data: nextData, hash: hashData(nextData) }
+      return nextData
     },
     [dispatch],
+  )
+
+  /** サーバーの分を使う */
+  const adopt = useCallback(
+    (server: Persisted, rev: number, who: string) => saveSynced(who, rev, apply(server)),
+    [apply],
   )
 
   const io = useMemo((): SyncIO | null => {
@@ -75,8 +83,9 @@ export function DataSync() {
       local: () => latest.current,
       adopt: (server, rev) => adopt(server, rev, userId),
       ask: (server, rev) => setConflict({ server, rev }),
+      apply,
     }
-  }, [isSignedIn, userId, adopt])
+  }, [isSignedIn, userId, adopt, apply])
 
   const sync = useCallback(async () => {
     if (!io || snoozed.current) return
